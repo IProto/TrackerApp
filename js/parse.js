@@ -1,5 +1,5 @@
-import { SIGILS, TAG_TYPES, typeOf } from './config.js?v=0.2.0';
-import { resolveDate, fmt, today } from './dates.js?v=0.2.0';
+import { SIGILS, TAG_TYPES, typeOf } from './config.js?v=0.3.0';
+import { resolveDate, fmt, today } from './dates.js?v=0.3.0';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])([A-Za-z][A-Za-z0-9-]*)(?::(\\S+))?$');

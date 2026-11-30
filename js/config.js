@@ -1,10 +1,11 @@
 // Set by `npm run release`, along with the ?v= on every file reference.
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const CONFIG = {
   warnDays: 3,
   staleDays: 14,
   storageKey: 'tracker.v1',
+  viewKey: 'tracker.view.v1',
 };
 
 // Tag types. Order here is the display order on rows. A new type is one added row.

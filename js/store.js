@@ -1,5 +1,5 @@
 // The only module that reads or writes persistent data. Swap the backend here.
-import { CONFIG } from './config.js?v=0.2.0';
+import { CONFIG } from './config.js?v=0.3.0';
 
 const VERSION = 1;
 
@@ -47,6 +47,26 @@ export function save(data) {
     console.error('save failed', e);
   }
   return lastError;
+}
+
+// How this browser shows the list, kept apart from the data so it is not exported:
+// the last view, the grouping and order chosen in each view, and the sidebar state.
+export function loadView() {
+  const base = { last: null, views: {}, sideHidden: false };
+  try {
+    const p = JSON.parse(localStorage.getItem(CONFIG.viewKey));
+    if (!p || typeof p !== 'object') return base;
+    return { last: p.last || null, views: p.views || {}, sideHidden: !!p.sideHidden };
+  } catch (e) {
+    return base;
+  }
+}
+export function saveView(view) {
+  try {
+    localStorage.setItem(CONFIG.viewKey, JSON.stringify(view));
+  } catch (e) {
+    console.error('view save failed', e);
+  }
 }
 
 export async function requestPersistence() {

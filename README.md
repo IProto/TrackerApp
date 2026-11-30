@@ -27,4 +27,4 @@ Run `npm run release` before each push to `main`. It bumps the version shown in 
 
 ## Data
 
-Everything lives in the browser's localStorage for this site, on the machine you use it from. Export regularly; it is the only backup.
+Everything lives in the browser's localStorage for this site, on the machine you use it from. The last view, each view's grouping and order, and the sidebar state are kept under a separate key and are not exported. Export regularly; it is the only backup.

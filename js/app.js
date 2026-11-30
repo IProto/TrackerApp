@@ -1,18 +1,27 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.2.0';
-import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.2.0';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.2.0';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.2.0';
+import { html, render } from '../vendor/preact-htm.js?v=0.3.0';
+import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.0';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.0';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.0';
 import {
   parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
   countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js?v=0.2.0';
-import * as store from './store.js?v=0.2.0';
+} from './filter.js?v=0.3.0';
+import * as store from './store.js?v=0.3.0';
 
 // ---------- state ----------
 
+const cleanView = (v) => ({
+  groupBy: TAG_TYPES.some((t) => t.sigil === v.groupBy) ? v.groupBy : '',
+  sort: v.sort === 'due' ? 'due' : 'manual',
+});
+const savedView = store.loadView();
+const lastView = savedView.last || {};
+
 const S = {
   data: store.load(),
-  conds: [], fDraft: '', groupBy: '', sort: 'manual', draft: '',
+  conds: (Array.isArray(lastView.conds) ? lastView.conds : []).map(parseCond).filter(Boolean),
+  ...cleanView(lastView), sideHidden: savedView.sideHidden,
+  fDraft: '', draft: '',
   expandedId: null, editText: '', editBase: null, subDraft: '',
   deferId: null, showDeferred: false,
   acKey: null, acIndex: 0, acOff: false,
@@ -30,6 +39,11 @@ const refs = { grips: {} };
 let queued = false;
 function set(patch) {
   Object.assign(S, patch);
+  if (patch.conds) {
+    const v = store.loadView().views[filterKey(S.conds)];
+    if (v) Object.assign(S, cleanView(v));
+  }
+  if (patch.conds || 'sideHidden' in patch) rememberView(false);
   if (!queued) {
     queued = true;
     queueMicrotask(() => {
@@ -37,6 +51,17 @@ function set(patch) {
       draw();
     });
   }
+}
+// Saves where we are; `chosen` also records the grouping and order for this filter.
+function rememberView(chosen) {
+  const v = store.loadView();
+  const { conds, groupBy, sort, sideHidden } = S;
+  if (chosen) v.views[filterKey(conds)] = { groupBy, sort };
+  store.saveView({ ...v, last: { conds, groupBy, sort }, sideHidden });
+}
+function setView(patch) {
+  set(patch);
+  rememberView(true);
 }
 function commit(dataPatch, uiPatch) {
   S.data = { ...S.data, ...dataPatch };
@@ -50,8 +75,10 @@ const newId = () => Math.random().toString(36).slice(2, 8) + Date.now().toString
 function patchItem(id, patch, ui) {
   commit({ items: S.data.items.map((x) => (x.id === id ? { ...x, ...patch } : x)) }, ui);
 }
+// Opens a view with its own grouping and order. Adding or removing a condition keeps
+// the current ones instead, unless that filter has its own.
 function go(conds) {
-  set({ conds, fDraft: '', expandedId: null, deferId: null, showDeferred: false, acKey: null });
+  set({ conds, groupBy: '', sort: 'manual', fDraft: '', expandedId: null, deferId: null, showDeferred: false, acKey: null });
 }
 function focusLater(name) {
   setTimeout(() => {
@@ -708,7 +735,6 @@ function Sidebar({ all, words, fkey, savedMatch }) {
   const importRef = (el) => { refs.importInput = el; };
 
   return html`<nav class="side" aria-label="Filters">
-    <div class="brand">Tracker</div>
     <div class="sgroup">
       <${NavRow} label="All open" conds=${[]} all=${all} words=${words} fkey=${fkey} />
       ${topEntries(data).map((e) => {
@@ -760,7 +786,7 @@ function Sidebar({ all, words, fkey, savedMatch }) {
             if (!window.confirm('Replace all data with ' + file.name + '?')) return;
             S.data = data;
             const err = store.save(S.data);
-            set({ conds: [], fDraft: '', expandedId: null, importError: null, saveError: err ? 'Not saved' : null });
+            set({ conds: [], groupBy: '', sort: 'manual', fDraft: '', expandedId: null, importError: null, saveError: err ? 'Not saved' : null });
           } catch (err) {
             set({ importError: 'Import failed' });
           }
@@ -815,9 +841,14 @@ function App() {
   const fil = acVM('fil', S.fDraft, 'filter', filApply);
 
   return html`<div class="app">
-    <${Sidebar} all=${all} words=${words} fkey=${fkey} savedMatch=${savedMatch} />
+    ${!S.sideHidden && html`<${Sidebar} all=${all} words=${words} fkey=${fkey} savedMatch=${savedMatch} />`}
     <main class="main">
       <header class="head">
+        <button class="x sidetoggle" aria-label=${S.sideHidden ? 'Show sidebar' : 'Hide sidebar'} title=${S.sideHidden ? 'Show sidebar' : 'Hide sidebar'}
+          aria-expanded=${!S.sideHidden} onClick=${() => set({ sideHidden: !S.sideHidden })}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" class="icon"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M6 3v10"></path></svg>
+        </button>
+        ${S.sideHidden && S.saveError && html`<span class="err">${S.saveError}</span>`}
         <h1>${savedMatch ? savedMatch.name : S.conds.length ? autoName(S.conds) : 'All open'}</h1>
         <span class="meta">${main.length}</span>
         <div class="acwrap box filterbox" onFocusOut=${acBlur}>
@@ -837,11 +868,11 @@ function App() {
           onClick=${() => set({ allSubs: !S.allSubs, subsOpen: {} })}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" class="icon"><path d="M2 3.5h.01M5 3.5h9M5 8h.01M8 8h6M8 12.5h.01M11 12.5h3"></path></svg>
         </button>
-        <select class="sel" aria-label="Group by" value=${S.groupBy} onChange=${(e) => set({ groupBy: e.target.value })}>
+        <select class="sel" aria-label="Group by" value=${S.groupBy} onChange=${(e) => setView({ groupBy: e.target.value })}>
           <option value="">No grouping</option>
           ${TAG_TYPES.map((tt) => html`<option value=${tt.sigil}>By ${tt.label}</option>`)}
         </select>
-        <select class="sel" aria-label="Order" value=${S.sort} onChange=${(e) => set({ sort: e.target.value })}>
+        <select class="sel" aria-label="Order" value=${S.sort} onChange=${(e) => setView({ sort: e.target.value })}>
           <option value="manual">Manual</option>
           <option value="due">Due date</option>
         </select>
