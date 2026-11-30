@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseLine, serialize, mergeTags, textSegments } from '../js/parse.js';
+import { resolveDate, iso, plus } from '../js/dates.js';
+import { derive, pass, countFor, runView, parseCond, orderBetween, agendaOf } from '../js/filter.js';
+
+// Monday 2026-11-30
+const T = new Date(2026, 10, 30);
+const d = (n) => iso(plus(T, n));
+
+const item = (over) => ({
+  id: 'x', text: 't', tags: [], due: null, state: 'open', subs: [], note: '',
+  order: 0, created: d(0), touched: d(0), closed: null, ...over,
+});
+
+test('capture line with tags and weekday due', () => {
+  const p = parseLine('Chase vendor @sam >john !fri', T);
+  assert.equal(p.text, 'Chase vendor');
+  assert.deepEqual(p.tags, ['@sam', '>john']);
+  assert.equal(p.due, '2026-12-04');
+});
+
+test('token between words leaves its word', () => {
+  const p = parseLine('ask @Sam about it', T);
+  assert.equal(p.text, 'ask sam about it');
+  assert.deepEqual(p.tags, ['@sam']);
+});
+
+test('only tokens gives empty text', () => {
+  assert.equal(parseLine('@sam >john', T).text, '');
+});
+
+test('deferred agenda tag and date forms', () => {
+  assert.deepEqual(parseLine('x >john:+1w', T).tags, ['>john:2026-12-07']);
+  assert.equal(resolveDate('today', T), '2026-11-30');
+  assert.equal(resolveDate('tomorrow', T), '2026-12-01');
+  assert.equal(resolveDate('mon', T), '2026-12-07');
+  assert.equal(resolveDate('+3d', T), '2026-12-03');
+  assert.equal(resolveDate('+2w', T), '2026-12-14');
+  assert.equal(resolveDate('2026-02-30', T), null);
+});
+
+test('ticket keys stay in text', () => {
+  assert.equal(parseLine('Fix PROJ-123 now #x', T).text, 'Fix PROJ-123 now');
+  assert.deepEqual(textSegments('Fix PROJ-123 now').map((s) => s.key), [false, true, false]);
+});
+
+test('edit round trip drops a removed tag', () => {
+  const it = item({ text: 'Chase vendor', tags: ['@sam', '>john'], due: '2026-12-04' });
+  const line = serialize(it);
+  assert.equal(line, 'Chase vendor @sam >john !2026-12-04');
+  assert.deepEqual(parseLine(line.replace(' @sam', ''), T).tags, ['>john']);
+});
+
+test('mergeTags adds filter tags without duplicates', () => {
+  assert.deepEqual(mergeTags(['>john'], ['>john', '#platform']), ['>john', '#platform']);
+});
+
+test('agenda deferral belongs to one agenda', () => {
+  const D = derive(item({ tags: ['>john:' + d(7), '>dana'] }), T);
+  const john = runView([D], ['>john'], [], 'manual');
+  const dana = runView([D], ['>dana'], [], 'manual');
+  assert.equal(john.main.length, 0);
+  assert.equal(john.deferred.length, 1);
+  assert.equal(dana.main.length, 1);
+  assert.equal(countFor([D], ['>john']), 0);
+  // returns when the date arrives
+  const later = derive(D.item, plus(T, 7));
+  assert.equal(runView([later], ['>john'], [], 'manual').main.length, 1);
+});
+
+test('overdue, stale, done', () => {
+  const over = derive(item({ due: d(-2) }), T);
+  assert.ok(pass(over, ['is:overdue']));
+  const stale = derive(item({ touched: d(-14) }), T);
+  assert.ok(pass(stale, ['is:stale']));
+  const notStale = derive(item({ touched: d(-14), due: d(1) }), T);
+  assert.ok(!pass(notStale, ['is:stale']));
+  const done = derive(item({ state: 'done', closed: d(0) }), T);
+  assert.ok(!pass(done, []));
+  assert.ok(pass(done, ['is:done']));
+});
+
+test('done sorts by closed, newest first', () => {
+  const a = derive(item({ id: 'a', state: 'done', closed: d(-3) }), T);
+  const b = derive(item({ id: 'b', state: 'done', closed: d(-1) }), T);
+  assert.deepEqual(runView([a, b], ['is:done'], [], 'manual').main.map((D) => D.item.id), ['b', 'a']);
+});
+
+test('free words match text and tag names', () => {
+  const D = derive(item({ text: 'Chase vendor', tags: ['@sam'] }), T);
+  assert.ok(pass(D, [], ['vendor']));
+  assert.ok(pass(D, [], ['sam']));
+  assert.ok(!pass(D, [], ['nope']));
+});
+
+test('conditions and agenda detection', () => {
+  assert.equal(parseCond('>John'), '>john');
+  assert.equal(parseCond('is:due'), 'is:due');
+  assert.equal(parseCond('is:foo'), null);
+  assert.equal(agendaOf(['>john', '#x']), 'john');
+  assert.equal(agendaOf(['>john', '>dana']), null);
+  assert.equal(orderBetween({ item: { order: 1 } }, { item: { order: 2 } }), 1.5);
+});

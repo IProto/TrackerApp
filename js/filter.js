@@ -1,0 +1,132 @@
+import { CONFIG, KEYWORDS, SIGILS, TAG_TYPES } from './config.js';
+import { daysFrom, diff, parseIso } from './dates.js';
+import { parseTag } from './parse.js';
+
+// A filter is a list of condition strings: '>john', '#platform', 'is:done'.
+const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])([a-z][a-z0-9-]*))$');
+
+export function parseCond(str) {
+  const m = COND_RE.exec(String(str).toLowerCase());
+  if (!m) return null;
+  return m[1] ? 'is:' + m[1] : m[2] + m[3];
+}
+
+export const filterKey = (conds) => conds.slice().sort().join(' ');
+
+const KEYWORD_NAMES = { done: 'Done', overdue: 'Overdue', stale: 'Stale', due: 'Due' };
+export const autoName = (conds) => conds.map((c) => (c.startsWith('is:') ? KEYWORD_NAMES[c.slice(3)] : c)).join(' ');
+
+export function agendaOf(conds) {
+  const a = conds.filter((c) => c[0] === '>');
+  return a.length === 1 ? a[0].slice(1) : null;
+}
+
+// Free-text words typed in the filter box (anything that is not a condition token).
+export const freeWords = (draft) =>
+  draft.toLowerCase().split(/\s+/).filter((w) => w && !SIGILS.includes(w[0]) && !w.startsWith('is:') && w !== 'is');
+
+// Computed facts about an item for today `t`.
+export function derive(item, t, cfg = CONFIG) {
+  const tags = item.tags.map((s) => {
+    const k = parseTag(s);
+    return { ...k, base: k.sigil + k.name, deferred: !!k.defer && daysFrom(k.defer, t) > 0 };
+  });
+  const open = item.state !== 'done';
+  const dueDiff = item.due ? daysFrom(item.due, t) : null;
+  const age = diff(t, parseIso(item.touched));
+  const stale = open && age >= cfg.staleDays && !(item.due && dueDiff >= 0) && !tags.some((k) => k.deferred);
+  return { item, tags, open, dueDiff, age, stale };
+}
+
+export const isDeferredFor = (D, agenda) =>
+  D.open && D.tags.some((k) => k.sigil === '>' && k.name === agenda && k.deferred);
+
+export function pass(D, conds, words = []) {
+  if (!conds.includes('is:done') && !D.open) return false;
+  for (const c of conds) {
+    if (c === 'is:done') {
+      if (D.open) return false;
+    } else if (c === 'is:overdue') {
+      if (!(D.open && D.item.due && D.dueDiff < 0)) return false;
+    } else if (c === 'is:stale') {
+      if (!D.stale) return false;
+    } else if (c === 'is:due') {
+      if (!D.item.due) return false;
+    } else if (!D.tags.some((k) => k.base === c)) {
+      return false;
+    }
+  }
+  if (words.length) {
+    const hay = (D.item.text + ' ' + D.tags.map((k) => k.base).join(' ')).toLowerCase();
+    if (!words.every((w) => hay.includes(w))) return false;
+  }
+  return true;
+}
+
+// Sidebar count: open matches, not counting entries deferred on the filter's agenda.
+export function countFor(all, conds) {
+  const ag = agendaOf(conds);
+  return all.filter((D) => D.open && pass(D, conds) && !(ag && isDeferredFor(D, ag))).length;
+}
+
+const byOrder = (a, b) => a.item.order - b.item.order;
+function byDue(a, b) {
+  const x = a.item.due;
+  const y = b.item.due;
+  if (x && y) return x < y ? -1 : x > y ? 1 : byOrder(a, b);
+  if (x) return -1;
+  if (y) return 1;
+  return byOrder(a, b);
+}
+function byClosed(a, b) {
+  const x = a.item.closed || '';
+  const y = b.item.closed || '';
+  return x < y ? 1 : x > y ? -1 : byOrder(a, b);
+}
+
+// Runs a view: returns { main, deferred } lists of derived items, sorted.
+export function runView(all, conds, words, sort) {
+  const agenda = agendaOf(conds);
+  const matched = all.filter((D) => pass(D, conds, words));
+  const main = agenda ? matched.filter((D) => !isDeferredFor(D, agenda)) : matched;
+  const deferred = agenda ? matched.filter((D) => isDeferredFor(D, agenda)) : [];
+  if (conds.includes('is:done')) main.sort(byClosed);
+  else if (sort === 'due') main.sort(byDue);
+  else main.sort(byOrder);
+  deferred.sort(byOrder);
+  return { main, deferred, agenda };
+}
+
+// Splits a list into groups by tag type. An item appears under each matching tag.
+export function groupBy(list, sigil) {
+  if (!sigil) return [{ title: '', list }];
+  const map = {};
+  const none = [];
+  list.forEach((D) => {
+    const names = [...new Set(D.tags.filter((k) => k.sigil === sigil).map((k) => k.name))];
+    if (!names.length) none.push(D);
+    names.forEach((n) => (map[n] = map[n] || []).push(D));
+  });
+  const groups = Object.keys(map).sort().map((n) => ({ title: sigil + n, list: map[n] }));
+  if (none.length) groups.push({ title: TAG_TYPES.find((t) => t.sigil === sigil).none, list: none });
+  return groups;
+}
+
+// Order value for an item dropped between two neighbours (either may be missing).
+export function orderBetween(prev, next) {
+  if (prev && next) return (prev.item.order + next.item.order) / 2;
+  if (prev) return prev.item.order + 1;
+  if (next) return next.item.order - 1;
+  return 0;
+}
+
+// Tag usage counts by sigil, for autocomplete.
+export function tagUse(items) {
+  const use = {};
+  for (const s of SIGILS) use[s] = {};
+  items.forEach((it) => it.tags.forEach((s) => {
+    const k = parseTag(s);
+    use[k.sigil][k.name] = (use[k.sigil][k.name] || 0) + 1;
+  }));
+  return use;
+}

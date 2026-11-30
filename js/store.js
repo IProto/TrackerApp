@@ -1,0 +1,77 @@
+// The only module that reads or writes persistent data. Swap the backend here.
+import { CONFIG } from './config.js';
+
+const VERSION = 1;
+
+export const emptyData = () => ({ version: VERSION, items: [], filters: [], folders: [], lastExport: null });
+
+// Reorder needs distinct order values; spread out any duplicates, keeping the sequence.
+function fixOrder(items) {
+  const orders = items.map((it) => it.order);
+  if (orders.every((o) => typeof o === 'number') && new Set(orders).size === orders.length) return items;
+  const seq = items.map((it, i) => ({ it, i })).sort((a, b) => (a.it.order || 0) - (b.it.order || 0) || a.i - b.i);
+  const pos = new Map(seq.map((x, k) => [x.it, k]));
+  return items.map((it) => ({ ...it, order: pos.get(it) }));
+}
+
+function normalize(d) {
+  const base = emptyData();
+  if (!d || typeof d !== 'object') return base;
+  return {
+    version: VERSION,
+    items: Array.isArray(d.items) ? fixOrder(d.items) : [],
+    filters: Array.isArray(d.filters) ? d.filters : [],
+    folders: Array.isArray(d.folders) ? d.folders : [],
+    lastExport: d.lastExport || null,
+  };
+}
+
+export function load() {
+  try {
+    const raw = localStorage.getItem(CONFIG.storageKey);
+    return raw ? normalize(JSON.parse(raw)) : emptyData();
+  } catch (e) {
+    console.error('load failed', e);
+    return emptyData();
+  }
+}
+
+let lastError = null;
+export function save(data) {
+  try {
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(data));
+    lastError = null;
+  } catch (e) {
+    lastError = e;
+    console.error('save failed', e);
+  }
+  return lastError;
+}
+
+export async function requestPersistence() {
+  try {
+    if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) {
+      await navigator.storage.persist();
+    }
+  } catch (e) {
+    /* not available */
+  }
+}
+
+export function exportFile(data, dateIso) {
+  const blob = new Blob([JSON.stringify({ ...data, lastExport: dateIso }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tracker-' + dateIso + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Reads a picked file and returns normalized data, or throws.
+export async function importFile(file) {
+  const d = JSON.parse(await file.text());
+  if (!d || !Array.isArray(d.items)) throw new Error('Not a tracker export');
+  return normalize(d);
+}

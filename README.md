@@ -1,0 +1,26 @@
+# Tracker
+
+A single-page item tracker: one flat list of items with typed tags (`@person`, `#topic`, `>agenda`), where every view is a filter.
+
+Live: https://iproto.github.io/TrackerApp/
+
+## Running locally
+
+Static files, no build step. Serve the folder over HTTP (ES modules don't load from `file://`):
+
+```
+npm run serve      # python -m http.server 8080
+npm test           # logic tests (node --test)
+```
+
+## Layout
+
+- `index.html` — page shell and Content-Security-Policy
+- `js/config.js` — warning window, stale threshold, tag type table
+- `js/dates.js`, `js/parse.js`, `js/filter.js` — pure logic, covered by `test/`
+- `js/store.js` — the only module that touches persistent storage (localStorage), plus export/import
+- `js/app.js` — UI (Preact + htm, vendored in `vendor/`)
+
+## Data
+
+Everything lives in the browser's localStorage for this site, on the machine you use it from. Export regularly; it is the only backup.
