@@ -214,7 +214,10 @@ function pillsFor(D, agendaRow, agenda) {
 }
 
 const LEADING = TAG_TYPES.filter((t) => t.leading).map((t) => t.sigil);
-const leadingTags = (D) => D.tags.filter((k) => LEADING.includes(k.sigil));
+// Leaves out tags the view already shows: the active filter's, or all of the type when grouped by it.
+// The Deferred group has no headings, so grouping does not apply there.
+const leadingTags = (D, deferredRow) => D.tags.filter((k) => LEADING.includes(k.sigil)
+  && !S.conds.includes(k.base) && (deferredRow || k.sigil !== S.groupBy));
 
 // One pill for all of an item's agendas; it opens a checklist of every agenda.
 function agendaPill(D, hide) {
@@ -449,7 +452,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       onChange=${() => (isDone
         ? set1({ state: 'open', closed: null })
         : set1({ state: 'done', closed: tIso() }, { deferId: null }))} />
-    ${leadingTags(D).map((k) => html`<button class="area" title=${k.base} aria-label=${'Filter by ' + k.base} onClick=${() => go([k.base])}>${k.base}</button>`)}
+    ${leadingTags(D, deferredRow).map((k) => html`<button class="area" title=${k.base} aria-label=${'Filter by ' + k.base} onClick=${() => go([k.base])}>${k.base}</button>`)}
     <div class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} role="button" tabindex="0" aria-expanded=${expanded}
       onClick=${toggleOpen} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } }}>
       ${TextWithKeys(it.text)}
