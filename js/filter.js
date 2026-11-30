@@ -1,6 +1,6 @@
-import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.3.2';
-import { daysFrom, diff, parseIso } from './dates.js?v=0.3.2';
-import { parseTag } from './parse.js?v=0.3.2';
+import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.4.0';
+import { daysFrom, diff, parseIso } from './dates.js?v=0.4.0';
+import { parseTag } from './parse.js?v=0.4.0';
 
 // A filter is a list of condition strings: '>john', '#platform', 'is:done'.
 const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])(' + TAG_NAME + '))$');
@@ -16,9 +16,13 @@ export const filterKey = (conds) => conds.slice().sort().join(' ');
 const KEYWORD_NAMES = { done: 'Done', overdue: 'Overdue', stale: 'Stale', due: 'Due' };
 export const autoName = (conds) => conds.map((c) => (c.startsWith('is:') ? KEYWORD_NAMES[c.slice(3)] : c)).join(' ');
 
-export function agendaOf(conds) {
-  const a = conds.filter((c) => c[0] === '>');
-  return a.length === 1 ? a[0].slice(1) : null;
+// The tag a view sets items aside for: its only agenda, or else its only person.
+export function deferTagOf(conds) {
+  for (const type of TAG_TYPES.filter((t) => t.deferrable)) {
+    const a = conds.filter((c) => c[0] === type.sigil);
+    if (a.length === 1) return a[0];
+  }
+  return null;
 }
 
 // Free-text words typed in the filter box (anything that is not a condition token).
@@ -40,8 +44,7 @@ export function derive(item, t, cfg = CONFIG) {
   return { item, tags, subTags, open, dueDiff, age, stale };
 }
 
-export const isDeferredFor = (D, agenda) =>
-  D.open && D.tags.some((k) => k.sigil === '>' && k.name === agenda && k.deferred);
+export const isDeferredFor = (D, base) => D.open && D.tags.some((k) => k.base === base && k.deferred);
 
 export function pass(D, conds, words = []) {
   if (!conds.includes('is:done') && !D.open) return false;
@@ -66,10 +69,10 @@ export function pass(D, conds, words = []) {
   return true;
 }
 
-// Sidebar count: open matches, not counting entries deferred on the filter's agenda.
+// Sidebar count: open matches, not counting entries deferred on the filter's agenda or person.
 export function countFor(all, conds) {
-  const ag = agendaOf(conds);
-  return all.filter((D) => D.open && pass(D, conds) && !(ag && isDeferredFor(D, ag))).length;
+  const tag = deferTagOf(conds);
+  return all.filter((D) => D.open && pass(D, conds) && !isDeferredFor(D, tag)).length;
 }
 
 const byOrder = (a, b) => a.item.order - b.item.order;
@@ -89,15 +92,15 @@ function byClosed(a, b) {
 
 // Runs a view: returns { main, deferred } lists of derived items, sorted.
 export function runView(all, conds, words, sort) {
-  const agenda = agendaOf(conds);
+  const deferTag = deferTagOf(conds);
   const matched = all.filter((D) => pass(D, conds, words));
-  const main = agenda ? matched.filter((D) => !isDeferredFor(D, agenda)) : matched;
-  const deferred = agenda ? matched.filter((D) => isDeferredFor(D, agenda)) : [];
+  const main = matched.filter((D) => !isDeferredFor(D, deferTag));
+  const deferred = matched.filter((D) => isDeferredFor(D, deferTag));
   if (conds.includes('is:done')) main.sort(byClosed);
   else if (sort === 'due') main.sort(byDue);
   else main.sort(byOrder);
   deferred.sort(byOrder);
-  return { main, deferred, agenda };
+  return { main, deferred, deferTag };
 }
 
 // Splits a list into groups by tag type. An item appears under each matching tag.

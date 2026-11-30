@@ -1,12 +1,12 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.3.2';
-import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.2';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.2';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.2';
+import { html, render } from '../vendor/preact-htm.js?v=0.4.0';
+import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.4.0';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.4.0';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.4.0';
 import {
-  parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
+  parseCond, filterKey, autoName, freeWords, derive,
   countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js?v=0.3.2';
-import * as store from './store.js?v=0.3.2';
+} from './filter.js?v=0.4.0';
+import * as store from './store.js?v=0.4.0';
 
 // ---------- state ----------
 
@@ -90,8 +90,9 @@ function focusLater(name) {
 // ---------- autocomplete ----------
 
 const NAME_RE = new RegExp('^' + TAG_NAME + '$');
-// The start of a date: '!' or an agenda deferral ('>john:').
-const DATE_RE = new RegExp('^(!|>' + TAG_NAME + ':)(\\S*)$');
+// The start of a date: '!' or a deferral ('>john:', '@sam:').
+const DEFER_SIGILS = TAG_TYPES.filter((t) => t.deferrable).map((t) => t.sigil).join('');
+const DATE_RE = new RegExp('^(!|[' + DEFER_SIGILS + ']' + TAG_NAME + ':)(\\S*)$');
 
 function acList(text, mode) {
   const none = { items: [], isDate: false, pre: '' };
@@ -229,11 +230,11 @@ function dueView(D, warnDays) {
   return { label: n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + 'd', cls: 'due soon' };
 }
 
-function pillsFor(D, agendaRow, agenda) {
+function pillsFor(D, hideBase) {
   const pills = [];
   TAG_TYPES.filter((type) => !type.grouped && !type.leading).forEach((type) => {
     D.tags.filter((k) => k.sigil === type.sigil).forEach((k) => {
-      if (agendaRow && k.sigil === '>' && k.name === agenda && !k.deferred) return;
+      if (k.base === hideBase && !k.deferred) return;
       if (k.deferred) {
         pills.push({ label: k.base + ', ' + fmt(k.defer), cls: 'pill deferred', aria: 'Filter by ' + k.base + ', deferred until ' + fmt(k.defer), base: k.base });
       } else {
@@ -412,11 +413,13 @@ function SubList({ it, set1 }) {
 function Row({ D, i, list, c, gkey, deferredRow }) {
   const it = D.item;
   const set1 = (patch, ui) => patchItem(it.id, { ...patch, touched: tIso() }, ui);
-  const agenda = c.agenda;
-  const agendaRow = !!agenda && D.open;
-  const inAgenda = agendaRow && !deferredRow;
+  // Actions apply when the item itself has the view's agenda or person tag.
+  const deferTag = D.open && D.tags.some((k) => k.base === c.deferTag) ? c.deferTag : null;
+  const who = deferTag && deferTag.slice(1);
+  const inAgenda = !!deferTag && deferTag[0] === '>' && !deferredRow;
+  const inPerson = !!deferTag && deferTag[0] === '@' && !deferredRow;
   const expanded = S.expandedId === it.id;
-  const deferOpen = inAgenda && S.deferId === it.id;
+  const deferOpen = (inAgenda || inPerson) && S.deferId === it.id;
   const isDone = !D.open;
   const canMove = c.manual && !deferredRow && !isDone;
   const key = gkey + ':' + it.id;
@@ -426,16 +429,22 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   const subs = it.subs || [];
   const subsDone = subs.filter((x) => x.done).length;
   const subsShown = !expanded && subs.length > 0 && (S.subsOpen[it.id] ?? S.allSubs);
-  const hideAgenda = agendaRow ? agenda : null;
+  const hideAgenda = deferTag && deferTag[0] === '>' ? who : null;
   const ag = agendaPill(D, hideAgenda);
   const agOpen = !!S.agPop && S.agPop.key === gkey + ':' + it.id;
 
-  const deferTo = (dateIso) => set1({
-    tags: it.tags.map((s) => {
-      const k = parseTag(s);
-      return k.sigil === '>' && k.name === agenda ? tagStr({ ...k, defer: dateIso }) : s;
-    }),
+  const deferredTags = (dateIso) => it.tags.map((s) => (tagBase(s) === deferTag ? tagStr({ ...parseTag(s), defer: dateIso }) : s));
+  const deferTo = (dateIso) => set1({ tags: deferredTags(dateIso) }, { deferId: null });
+  // Adds a line to the note, once.
+  const noted = (line) => {
+    const lines = it.note ? it.note.split('\n') : [];
+    return lines.includes(line) ? it.note : lines.concat([line]).join('\n');
+  };
+  const doneUntil = (dateIso) => set1({
+    tags: deferredTags(dateIso),
+    note: noted('Done for now (' + who + '), ' + fmt(tIso())),
   }, { deferId: null });
+  const pickDefer = inPerson ? doneUntil : deferTo;
   const saveEdit = () => {
     const p = parseLine(editText, T());
     if (!p.text) return;
@@ -502,27 +511,33 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
           set({ agPop: { key, left }, agQuery: '' });
           focusLater('agq');
         }}>${ag.label}</button>
-      ${pillsFor(D, agendaRow, agenda).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
+      ${pillsFor(D, deferTag).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
       ${inAgenda && html`
         <button class="gh" onClick=${() => {
-          const line = 'Discussed with ' + agenda + ', ' + fmt(tIso());
           set1({
-            tags: it.tags.filter((s) => tagBase(s) !== '>' + agenda),
-            note: it.note ? it.note + '\n' + line : line,
+            tags: it.tags.filter((s) => tagBase(s) !== deferTag),
+            note: noted('Discussed with ' + who + ', ' + fmt(tIso())),
           }, { deferId: null });
         }}>Discussed</button>
         <button class="gh" aria-expanded=${deferOpen} onClick=${() => set({ deferId: deferOpen ? null : it.id })}>Defer</button>`}
-      ${agendaRow && deferredRow && html`<button class="gh" onClick=${() => deferTo(null)}>Bring back</button>`}
+      ${inPerson && html`<span class="split">
+        <button class="gh" title="Back tomorrow" onClick=${() => doneUntil(iso(plus(T(), 1)))}>Done for now</button>
+        <button class="gh" aria-label="Done for now until" title="Done for now until" aria-expanded=${deferOpen}
+          onClick=${() => set({ deferId: deferOpen ? null : it.id })}>
+          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" class="icon"><path d="M2 3.5 5 6.5 8 3.5"></path></svg>
+        </button></span>`}
+      ${deferTag && deferredRow && html`<button class="gh" onClick=${() => deferTo(null)}>Bring back</button>`}
       ${c.staleView && D.stale && html`<span class="meta">${D.age}d</span><button class="gh" onClick=${() => set1({})}>Keep</button>`}
       ${due && html`<span class=${due.cls}>${due.label}</span>`}
     </div>
     ${agOpen && html`<${AgendaPopup} it=${it} D=${D} hide=${hideAgenda} left=${S.agPop.left} set1=${set1} />`}
   </div>`;
 
-  const deferRow = deferOpen && html`<div class="deferrow" role="group" aria-label="Defer">
+  const deferRow = deferOpen && html`<div class="deferrow" role="group" aria-label=${inPerson ? 'Done for now until' : 'Defer'}>
+    ${inPerson && html`<span class="hint">Done for now, back in</span>`}
     ${[[1, '1 day'], [3, '3 days'], [7, '1 week']].map(([n, label]) =>
-      html`<button class="gh" onClick=${() => deferTo(iso(plus(T(), n)))}>${label}</button>`)}
-    <input class="sel" type="date" aria-label="Defer until date" onChange=${(e) => e.target.value && deferTo(e.target.value)} />
+      html`<button class="gh" onClick=${() => pickDefer(iso(plus(T(), n)))}>${label}</button>`)}
+    <input class="sel" type="date" aria-label=${inPerson ? 'Done for now until date' : 'Defer until date'} onChange=${(e) => e.target.value && pickDefer(e.target.value)} />
   </div>`;
 
   const open = expanded && html`<div class="openitem">
@@ -806,9 +821,9 @@ function App() {
   const t = T();
   const all = S.data.items.map((it) => derive(it, t));
   const words = freeWords(S.fDraft);
-  const { main, deferred, agenda } = runView(all, S.conds, words, S.sort);
+  const { main, deferred, deferTag } = runView(all, S.conds, words, S.sort);
   const wantsDone = S.conds.includes('is:done');
-  const c = { agenda, staleView: S.conds.includes('is:stale'), manual: !wantsDone && S.sort === 'manual' };
+  const c = { deferTag, staleView: S.conds.includes('is:stale'), manual: !wantsDone && S.sort === 'manual' };
   const fkey = filterKey(S.conds);
   const savedMatch = words.length ? null : S.data.filters.find((f) => filterKey(f.conds) === fkey) || null;
 
@@ -898,7 +913,7 @@ function App() {
         `)}
         ${deferred.length > 0 && html`
           <button class="grp" aria-expanded=${S.showDeferred} onClick=${() => set({ showDeferred: !S.showDeferred })}>
-            ${CHEV(S.showDeferred)}Deferred<span class="meta">${deferred.length}</span>
+            ${CHEV(S.showDeferred)}${TAG_TYPES.find((tt) => tt.sigil === deferTag[0]).aside}<span class="meta">${deferred.length}</span>
           </button>
           ${S.showDeferred && deferred.map((D, i) => html`<${Row} key=${'d:' + D.item.id} D=${D} i=${i} list=${deferred} c=${c} gkey="d" deferredRow=${true} />`)}
         `}

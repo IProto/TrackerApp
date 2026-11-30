@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLine, parseSub, serialize, mergeTags, textSegments } from '../js/parse.js';
 import { resolveDate, iso, plus } from '../js/dates.js';
-import { derive, pass, countFor, runView, groupBy, parseCond, orderBetween, agendaOf, tagUse } from '../js/filter.js';
+import { derive, pass, countFor, runView, groupBy, parseCond, orderBetween, deferTagOf, tagUse } from '../js/filter.js';
 
 // Monday 2026-11-30
 const T = new Date(2026, 10, 30);
@@ -106,6 +106,26 @@ test('agenda deferral belongs to one agenda', () => {
   assert.equal(runView([later], ['>john'], [], 'manual').main.length, 1);
 });
 
+test('a person tag can be done for now, in that person\'s filter only', () => {
+  const it = item({ tags: ['@evan:' + d(1), '@sam'], subs: [{ text: 'a', tags: ['@evan'], done: false }], touched: d(-20) });
+  const D = derive(it, T);
+  const evan = runView([D], ['@evan'], [], 'manual');
+  assert.deepEqual([evan.main.length, evan.deferred.length, evan.deferTag], [0, 1, '@evan']);
+  assert.equal(countFor([D], ['@evan']), 0);
+  assert.equal(countFor([D], ['@sam']), 1);
+  assert.equal(countFor([D], []), 1);
+  assert.ok(!D.stale);
+  // back the next day
+  assert.equal(countFor([derive(it, plus(T, 1))], ['@evan']), 1);
+  // a filter for an agenda goes by the agenda's deferral
+  assert.equal(runView([derive(item({ tags: ['>john', '@evan:' + d(1)] }), T)], ['>john', '@evan'], [], 'manual').main.length, 1);
+  // entry line, round trip, and not on sub-topics
+  const p = parseLine('Send draft to @sam. @evan:+1d', T);
+  assert.deepEqual([p.text, p.tags], ['Send draft to sam', ['@sam', '@evan:2026-12-01']]);
+  assert.deepEqual(parseLine(serialize(item(p)), T).tags, p.tags);
+  assert.deepEqual(parseSub('Ask @sam:+1d', T), { text: 'Ask @sam:+1d', tags: [] });
+});
+
 test('overdue, stale, done', () => {
   const over = derive(item({ due: d(-2) }), T);
   assert.ok(pass(over, ['is:overdue']));
@@ -135,8 +155,10 @@ test('conditions and agenda detection', () => {
   assert.equal(parseCond('>John'), '>john');
   assert.equal(parseCond('is:due'), 'is:due');
   assert.equal(parseCond('is:foo'), null);
-  assert.equal(agendaOf(['>john', '#x']), 'john');
-  assert.equal(agendaOf(['>john', '>dana']), null);
+  assert.equal(deferTagOf(['>john', '@sam']), '>john');
+  assert.equal(deferTagOf(['@sam', '#x']), '@sam');
+  assert.equal(deferTagOf(['>john', '>dana']), null);
+  assert.equal(deferTagOf(['#x', 'is:due']), null);
   assert.equal(orderBetween({ item: { order: 1 } }, { item: { order: 2 } }), 1.5);
 });
 

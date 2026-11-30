@@ -8,6 +8,10 @@ Live: https://iproto.github.io/TrackerApp/
 
 `#foobar do the thing for @person. ~payments >john !fri` saves "foobar do the thing for person". Tags before the closing period keep their word in the text; tags and dates after it are labels only. Without a period, everything stays in the text. Tag names join words with hyphens or underscores: `#big-project`, `@mary_jane`.
 
+## Done for now
+
+In a filter for one person, Done for now sets an item aside until tomorrow (or a picked date) without closing it, and adds a line to its note. It sets a return date on that person's tag, such as `@sam:2026-12-01`, so other filters still list the item.
+
 ## Running locally
 
 Static files, no build step. Serve the folder over HTTP (ES modules don't load from `file://`):
