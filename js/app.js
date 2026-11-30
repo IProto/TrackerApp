@@ -200,7 +200,7 @@ function dueView(D, warnDays) {
 
 function pillsFor(D, agendaRow, agenda) {
   const pills = [];
-  TAG_TYPES.filter((type) => !type.grouped).forEach((type) => {
+  TAG_TYPES.filter((type) => !type.grouped && !type.leading).forEach((type) => {
     D.tags.filter((k) => k.sigil === type.sigil).forEach((k) => {
       if (agendaRow && k.sigil === '>' && k.name === agenda && !k.deferred) return;
       if (k.deferred) {
@@ -212,6 +212,9 @@ function pillsFor(D, agendaRow, agenda) {
   });
   return pills;
 }
+
+const LEADING = TAG_TYPES.filter((t) => t.leading).map((t) => t.sigil);
+const leadingTags = (D) => D.tags.filter((k) => LEADING.includes(k.sigil));
 
 // One pill for all of an item's agendas; it opens a checklist of every agenda.
 function agendaPill(D, hide) {
@@ -446,6 +449,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       onChange=${() => (isDone
         ? set1({ state: 'open', closed: null })
         : set1({ state: 'done', closed: tIso() }, { deferId: null }))} />
+    ${leadingTags(D).map((k) => html`<button class="area" title=${k.base} aria-label=${'Filter by ' + k.base} onClick=${() => go([k.base])}>${k.base}</button>`)}
     <div class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} role="button" tabindex="0" aria-expanded=${expanded}
       onClick=${toggleOpen} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } }}>
       ${TextWithKeys(it.text)}
@@ -841,7 +845,7 @@ function App() {
 
       <div class="cap acwrap" onFocusOut=${acBlur}>
         ${PLUS}
-        <input class="bare" type="text" aria-label="Add item" autocomplete="off" placeholder="Add item   @person #topic >agenda !date"
+        <input class="bare" type="text" aria-label="Add item" autocomplete="off" placeholder="Add item   ~area @person #topic >agenda !date"
           value=${S.draft} ref=${(el) => { refs.cap = el; }}
           onInput=${(e) => set({ draft: e.target.value, acKey: 'cap', acIndex: 0, acOff: false })}
           onKeyDown=${acKeys('cap', () => S.draft, 'entry', capApply, addItem)} />

@@ -1,6 +1,6 @@
 # Tracker
 
-A single-page item tracker: one flat list of items with typed tags (`@person`, `#topic`, `>agenda`), where every view is a filter.
+A single-page item tracker: one flat list of items with typed tags (`~area`, `@person`, `#topic`, `>agenda`), where every view is a filter.
 
 Live: https://iproto.github.io/TrackerApp/
 

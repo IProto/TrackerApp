@@ -6,7 +6,9 @@ export const CONFIG = {
 
 // Tag types. Order here is the display order on rows. A new type is one added row.
 // onSubs: the type can also be used on sub-topics. grouped: shown on rows as one pill with a checklist popup.
+// leading: shown as a label before the title.
 export const TAG_TYPES = [
+  { sigil: '~', kind: 'area', label: 'area', none: 'No area', leading: true },
   { sigil: '>', kind: 'agenda', label: 'agenda', none: 'No agenda', deferrable: true, grouped: true },
   { sigil: '@', kind: 'person', label: 'person', none: 'No person', onSubs: true },
   { sigil: '#', kind: 'topic', label: 'topic', none: 'No topic', onSubs: true },

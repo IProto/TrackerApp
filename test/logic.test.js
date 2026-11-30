@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLine, parseSub, serialize, mergeTags, textSegments } from '../js/parse.js';
 import { resolveDate, iso, plus } from '../js/dates.js';
-import { derive, pass, countFor, runView, parseCond, orderBetween, agendaOf } from '../js/filter.js';
+import { derive, pass, countFor, runView, groupBy, parseCond, orderBetween, agendaOf, tagUse } from '../js/filter.js';
 
 // Monday 2026-11-30
 const T = new Date(2026, 10, 30);
@@ -139,4 +139,20 @@ test('open sub-topic tags make the item match', () => {
   assert.ok(pass(D, ['@priya']));
   assert.ok(!pass(D, ['@marco']));
   assert.ok(pass(D, [], ['gaps']));
+});
+
+test('area tags parse, filter, group and round-trip', () => {
+  const p = parseLine('Fix login timeout. ~Payments #sso @sam', T);
+  assert.deepEqual([p.text, p.tags], ['Fix login timeout', ['~payments', '#sso', '@sam']]);
+  const again = parseLine(serialize(item(p)), T);
+  assert.deepEqual([again.text, again.tags], [p.text, p.tags]);
+  assert.equal(parseCond('~payments'), '~payments');
+  const a = derive(item({ id: 'a', tags: ['~payments'] }), T);
+  const b = derive(item({ id: 'b', tags: ['#payments'] }), T);
+  assert.ok(pass(a, ['~payments']));
+  assert.ok(!pass(b, ['~payments']));
+  assert.deepEqual(groupBy([a, b], '~').map((g) => g.title), ['~payments', 'No area']);
+  assert.equal(tagUse([a.item])['~'].payments, 1);
+  assert.deepEqual(parseLine('Takes ~5 days', T), { text: 'Takes ~5 days', tags: [], due: null });
+  assert.deepEqual(parseSub('Check ~payments', T), { text: 'Check ~payments', tags: [] });
 });

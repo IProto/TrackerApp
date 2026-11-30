@@ -250,3 +250,10 @@ a.tkey.link:hover { color: var(--accent); text-decoration: underline; }
 .agrow:hover { background: #f4f4f6; }
 .agcheck { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px; cursor: pointer; }
 .agcheck .hint { margin-left: auto; }
+
+/* area label before the title */
+.area {
+  flex: none; max-width: 140px; height: 20px; padding: 0 7px; border: 0; border-radius: 4px; background: #e4e4e8;
+  color: #33353b; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.area:hover { background: #d8d8dd; }
