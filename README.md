@@ -4,6 +4,10 @@ A single-page item tracker: one flat list of items with typed tags (`~area`, `@p
 
 Live: https://iproto.github.io/TrackerApp/
 
+## Entry line
+
+`#foobar do the thing for @person. ~payments >john !fri` saves "foobar do the thing for person". Tags before the closing period keep their word in the text; tags and dates after it are labels only. Without a period, everything stays in the text.
+
 ## Running locally
 
 Static files, no build step. Serve the folder over HTTP (ES modules don't load from `file://`):

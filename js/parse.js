@@ -1,5 +1,5 @@
-import { SIGILS, TAG_TYPES, typeOf } from './config.js?v=0.3.0';
-import { resolveDate, fmt, today } from './dates.js?v=0.3.0';
+import { SIGILS, TAG_TYPES, typeOf } from './config.js?v=0.3.1';
+import { resolveDate, fmt, today } from './dates.js?v=0.3.1';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])([A-Za-z][A-Za-z0-9-]*)(?::(\\S+))?$');
@@ -62,10 +62,9 @@ function tokP(p, t, opts) {
 }
 
 // One entry line -> { text, tags, due }.
-// With a period followed only by tokens ("text. @sam #x !fri"), everything before the
-// period stays in the text (tags leave their name) and tokens after it are labels only.
-// Without one, tokens at the start or end are dropped and tokens between words leave
-// their word behind.
+// Tokens leave their word in the text ("ask @sam" -> "ask sam"), except those after a
+// closing period ("text. @sam #x !fri"), which are labels only. A period with any plain
+// word after it is just punctuation. A line with no plain words has no text.
 export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
   const strs = String(raw).trim().split(/\s+/).filter(Boolean);
   let split = -1;
@@ -81,15 +80,7 @@ export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
     if (!strs[split]) strs.splice(split--, 1);
   }
   const parts = strs.map((p) => tokP(p, t, opts));
-  let first = -1;
-  let last = -1;
-  parts.forEach((k, i) => {
-    if (k.kind === 'text') {
-      if (first < 0) first = i;
-      last = i;
-    }
-  });
-  const keepWord = (i) => (split >= 0 ? i <= split : i > first && i < last);
+  const keepWord = (i) => split < 0 || i <= split;
   const words = [];
   let tags = [];
   let due = null;
@@ -104,7 +95,8 @@ export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
       words.push(k.raw);
     }
   });
-  return { text: words.join(' '), tags, due };
+  const hasWord = parts.some((k) => k.kind === 'text');
+  return { text: hasWord ? words.join(' ') : '', tags, due };
 }
 
 // The edit line: text, then a period and the tags and due date.

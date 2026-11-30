@@ -1,12 +1,12 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.3.0';
-import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.0';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.0';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.0';
+import { html, render } from '../vendor/preact-htm.js?v=0.3.1';
+import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.1';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.1';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.1';
 import {
   parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
   countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js?v=0.3.0';
-import * as store from './store.js?v=0.3.0';
+} from './filter.js?v=0.3.1';
+import * as store from './store.js?v=0.3.1';
 
 // ---------- state ----------
 

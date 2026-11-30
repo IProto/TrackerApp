@@ -1,6 +1,6 @@
-import { CONFIG, KEYWORDS, SIGILS, TAG_TYPES } from './config.js?v=0.3.0';
-import { daysFrom, diff, parseIso } from './dates.js?v=0.3.0';
-import { parseTag } from './parse.js?v=0.3.0';
+import { CONFIG, KEYWORDS, SIGILS, TAG_TYPES } from './config.js?v=0.3.1';
+import { daysFrom, diff, parseIso } from './dates.js?v=0.3.1';
+import { parseTag } from './parse.js?v=0.3.1';
 
 // A filter is a list of condition strings: '>john', '#platform', 'is:done'.
 const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])([a-z][a-z0-9-]*))$');

@@ -14,7 +14,7 @@ const item = (over) => ({
 });
 
 test('capture line with tags and weekday due', () => {
-  const p = parseLine('Chase vendor @sam >john !fri', T);
+  const p = parseLine('Chase vendor. @sam >john !fri', T);
   assert.equal(p.text, 'Chase vendor');
   assert.deepEqual(p.tags, ['@sam', '>john']);
   assert.equal(p.due, '2026-12-04');
@@ -26,8 +26,23 @@ test('token between words leaves its word', () => {
   assert.deepEqual(p.tags, ['@sam']);
 });
 
+test('without a period every tag keeps its word', () => {
+  let p = parseLine('#foobar do the thing for @person soon', T);
+  assert.deepEqual([p.text, p.tags], ['foobar do the thing for person soon', ['#foobar', '@person']]);
+  p = parseLine('do the thing for @person', T);
+  assert.deepEqual([p.text, p.tags], ['do the thing for person', ['@person']]);
+  p = parseLine('Chase vendor @sam >john:+1w !fri', T);
+  assert.deepEqual([p.text, p.tags, p.due], ['Chase vendor sam john Dec 4', ['@sam', '>john:2026-12-07'], '2026-12-04']);
+  p = parseLine('Did the thing. @sam to check it', T);
+  assert.deepEqual([p.text, p.tags], ['Did the thing. sam to check it', ['@sam']]);
+  // saving the edit line unchanged leaves the item alone
+  const line = serialize(item(p));
+  assert.equal(line, 'Did the thing. sam to check it. @sam');
+  assert.deepEqual([parseLine(line, T).text, parseLine(line, T).tags], [p.text, p.tags]);
+});
+
 test('only tokens gives empty text', () => {
-  assert.equal(parseLine('@sam >john', T).text, '');
+  for (const l of ['@sam >john', '@john.', '. @sam', '!fri']) assert.equal(parseLine(l, T).text, '');
 });
 
 test('deferred agenda tag and date forms', () => {
@@ -41,7 +56,7 @@ test('deferred agenda tag and date forms', () => {
 });
 
 test('ticket keys stay in text', () => {
-  assert.equal(parseLine('Fix PROJ-123 now #x', T).text, 'Fix PROJ-123 now');
+  assert.equal(parseLine('Fix PROJ-123 now. #x', T).text, 'Fix PROJ-123 now');
   assert.deepEqual(textSegments('Fix PROJ-123 now').map((s) => s.key), [false, true, false]);
 });
 
@@ -64,7 +79,7 @@ test('text before a period keeps tag words', () => {
 
 test('a period mid-text is not a separator', () => {
   const p = parseLine('Call J. Smith about it @sam', T);
-  assert.deepEqual([p.text, p.tags], ['Call J. Smith about it', ['@sam']]);
+  assert.deepEqual([p.text, p.tags], ['Call J. Smith about it sam', ['@sam']]);
 });
 
 test('period form round-trips through the edit line', () => {
@@ -129,7 +144,7 @@ test('sub-topic lines take @ and # tags only', () => {
   let p = parseSub('Data gaps from @priya ABC-12. #routing', T);
   assert.deepEqual([p.text, p.tags], ['Data gaps from priya ABC-12', ['@priya', '#routing']]);
   p = parseSub('Rollout order @sam', T);
-  assert.deepEqual([p.text, p.tags], ['Rollout order', ['@sam']]);
+  assert.deepEqual([p.text, p.tags], ['Rollout order sam', ['@sam']]);
   p = parseSub('Ask >john about !fri', T);
   assert.deepEqual([p.text, p.tags], ['Ask >john about !fri', []]);
 });
