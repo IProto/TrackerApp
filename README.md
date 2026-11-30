@@ -10,7 +10,7 @@ Live: https://iproto.github.io/TrackerApp/
 
 ## Done for now
 
-In a filter for one person, Done for now sets an item aside until tomorrow (or a picked date) without closing it, and adds a line to its note. It sets a return date on that person's tag, such as `@sam:2026-12-01`, so other filters still list the item.
+In a filter for one person, Done for now sets an item aside until tomorrow (or a picked date) without closing it, and adds a line to its note. It sets a return date on that person's tag, such as `@sam:2026-12-01`, on the item and its open sub-topics, so other filters still list the item. The item returns when any of those tags is due, or when a new sub-topic has the tag.
 
 ## Running locally
 

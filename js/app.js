@@ -1,12 +1,12 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.4.0';
-import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.4.0';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.4.0';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.4.0';
+import { html, render } from '../vendor/preact-htm.js?v=0.4.1';
+import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.4.1';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.4.1';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.4.1';
 import {
   parseCond, filterKey, autoName, freeWords, derive,
-  countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js?v=0.4.0';
-import * as store from './store.js?v=0.4.0';
+  countFor, runView, groupBy, orderBetween, tagUse, tagInfo, usesOf,
+} from './filter.js?v=0.4.1';
+import * as store from './store.js?v=0.4.1';
 
 // ---------- state ----------
 
@@ -114,7 +114,7 @@ function acList(text, mode) {
     }
     return { items, isDate: false, pre: '' };
   }
-  if (mode === 'sub') return none;
+  if (mode === 'sub' && !allowed.includes(last[0])) return none;
   if (mode === 'filter') {
     const lo = last.toLowerCase();
     if (lo.length < 2 || !lo.startsWith('is')) return none;
@@ -230,16 +230,16 @@ function dueView(D, warnDays) {
   return { label: n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + 'd', cls: 'due soon' };
 }
 
+const tagPill = (k) => (k.deferred
+  ? { label: k.base + ', ' + fmt(k.defer), cls: 'pill deferred', aria: 'Filter by ' + k.base + ', deferred until ' + fmt(k.defer), base: k.base }
+  : { label: k.base, cls: 'pill' + (k.sigil === '>' ? ' agenda' : ''), aria: 'Filter by ' + k.base, base: k.base });
+
 function pillsFor(D, hideBase) {
   const pills = [];
   TAG_TYPES.filter((type) => !type.grouped && !type.leading).forEach((type) => {
     D.tags.filter((k) => k.sigil === type.sigil).forEach((k) => {
       if (k.base === hideBase && !k.deferred) return;
-      if (k.deferred) {
-        pills.push({ label: k.base + ', ' + fmt(k.defer), cls: 'pill deferred', aria: 'Filter by ' + k.base + ', deferred until ' + fmt(k.defer), base: k.base });
-      } else {
-        pills.push({ label: k.base, cls: 'pill' + (k.sigil === '>' ? ' agenda' : ''), aria: 'Filter by ' + k.base, base: k.base });
-      }
+      pills.push(tagPill(k));
     });
   });
   return pills;
@@ -396,7 +396,7 @@ function SubList({ it, set1 }) {
             </div>`
           : html`<div class=${'subtext' + (x.done ? ' done' : '')} role="button" tabindex="0" aria-label=${'Edit: ' + x.text}
               onClick=${startEdit} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); startEdit(); } }}>${TextWithKeys(x.text)}</div>
-            ${(x.tags || []).map((tg) => html`<button class="pill" aria-label=${'Filter by ' + tg} onClick=${() => go([tg])}>${tg}</button>`)}`}
+            ${(x.tags || []).map((s) => tagPill(tagInfo(s, T()))).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}`}
         <button class="x" aria-label=${'Remove: ' + x.text} onClick=${() => set1({ subs: subs.filter((_, j) => j !== si) }, { subEdit: null })}>${X()}</button>
       </div>`;
     })}
@@ -413,8 +413,8 @@ function SubList({ it, set1 }) {
 function Row({ D, i, list, c, gkey, deferredRow }) {
   const it = D.item;
   const set1 = (patch, ui) => patchItem(it.id, { ...patch, touched: tIso() }, ui);
-  // Actions apply when the item itself has the view's agenda or person tag.
-  const deferTag = D.open && D.tags.some((k) => k.base === c.deferTag) ? c.deferTag : null;
+  // The view's agenda or person tag; the item or one of its open sub-topics has it.
+  const deferTag = D.open ? c.deferTag : null;
   const who = deferTag && deferTag.slice(1);
   const inAgenda = !!deferTag && deferTag[0] === '>' && !deferredRow;
   const inPerson = !!deferTag && deferTag[0] === '@' && !deferredRow;
@@ -433,15 +433,20 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   const ag = agendaPill(D, hideAgenda);
   const agOpen = !!S.agPop && S.agPop.key === gkey + ':' + it.id;
 
-  const deferredTags = (dateIso) => it.tags.map((s) => (tagBase(s) === deferTag ? tagStr({ ...parseTag(s), defer: dateIso }) : s));
-  const deferTo = (dateIso) => set1({ tags: deferredTags(dateIso) }, { deferId: null });
+  // Sets (or clears) the return date on that tag, on the item and its open sub-topics.
+  const datedTags = (tags, dateIso) => tags.map((s) => (tagBase(s) === deferTag ? tagStr({ ...parseTag(s), defer: dateIso }) : s));
+  const deferPatch = (dateIso) => ({
+    tags: datedTags(it.tags, dateIso),
+    subs: subs.map((x) => (x.done ? x : { ...x, tags: datedTags(x.tags || [], dateIso) })),
+  });
+  const deferTo = (dateIso) => set1(deferPatch(dateIso), { deferId: null });
   // Adds a line to the note, once.
   const noted = (line) => {
     const lines = it.note ? it.note.split('\n') : [];
     return lines.includes(line) ? it.note : lines.concat([line]).join('\n');
   };
   const doneUntil = (dateIso) => set1({
-    tags: deferredTags(dateIso),
+    ...deferPatch(dateIso),
     note: noted('Done for now (' + who + '), ' + fmt(tIso())),
   }, { deferId: null });
   const pickDefer = inPerson ? doneUntil : deferTo;
@@ -457,6 +462,12 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   };
   const editAc = expanded ? acVM('edit', editText, 'entry', editApply) : { open: false };
   const toggleOpen = () => set({ expandedId: expanded ? null : it.id, editBase: null, subDraft: '', subEdit: null, acKey: null, calMonth: null });
+
+  const pills = pillsFor(D, deferTag);
+  // Set aside through sub-topics only: show the first return date, which the item has no pill for.
+  if (deferTag && deferredRow && !D.tags.some((k) => k.base === deferTag)) {
+    pills.unshift(tagPill(usesOf(D, deferTag).reduce((a, b) => (b.defer < a.defer ? b : a))));
+  }
 
   let shadow = '';
   if (canMove && S.dragId && S.dragId !== it.id && S.overKey === key) {
@@ -511,7 +522,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
           set({ agPop: { key, left }, agQuery: '' });
           focusLater('agq');
         }}>${ag.label}</button>
-      ${pillsFor(D, deferTag).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
+      ${pills.map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
       ${inAgenda && html`
         <button class="gh" onClick=${() => {
           set1({

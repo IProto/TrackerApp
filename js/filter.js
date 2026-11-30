@@ -1,6 +1,6 @@
-import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.4.0';
-import { daysFrom, diff, parseIso } from './dates.js?v=0.4.0';
-import { parseTag } from './parse.js?v=0.4.0';
+import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.4.1';
+import { daysFrom, diff, parseIso } from './dates.js?v=0.4.1';
+import { parseTag } from './parse.js?v=0.4.1';
 
 // A filter is a list of condition strings: '>john', '#platform', 'is:done'.
 const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])(' + TAG_NAME + '))$');
@@ -29,22 +29,30 @@ export function deferTagOf(conds) {
 export const freeWords = (draft) =>
   draft.toLowerCase().split(/\s+/).filter((w) => w && !SIGILS.includes(w[0]) && !w.startsWith('is:') && w !== 'is');
 
+// A stored tag's parts, and whether its return date is still ahead.
+export function tagInfo(s, t) {
+  const k = parseTag(s);
+  return { ...k, base: k.sigil + k.name, deferred: !!k.defer && daysFrom(k.defer, t) > 0 };
+}
+
 // Computed facts about an item for today `t`.
 export function derive(item, t, cfg = CONFIG) {
-  const tags = item.tags.map((s) => {
-    const k = parseTag(s);
-    return { ...k, base: k.sigil + k.name, deferred: !!k.defer && daysFrom(k.defer, t) > 0 };
-  });
+  const tags = item.tags.map((s) => tagInfo(s, t));
+  // Tags on open sub-topics also count when matching a tag condition.
+  const subTags = (item.subs || []).filter((x) => !x.done).flatMap((x) => x.tags || []).map((s) => tagInfo(s, t));
   const open = item.state !== 'done';
   const dueDiff = item.due ? daysFrom(item.due, t) : null;
   const age = diff(t, parseIso(item.touched));
-  const stale = open && age >= cfg.staleDays && !(item.due && dueDiff >= 0) && !tags.some((k) => k.deferred);
-  // Tags on open sub-topics also count when matching a tag condition.
-  const subTags = new Set((item.subs || []).filter((x) => !x.done).flatMap((x) => x.tags || []));
+  const stale = open && age >= cfg.staleDays && !(item.due && dueDiff >= 0) && !tags.concat(subTags).some((k) => k.deferred);
   return { item, tags, subTags, open, dueDiff, age, stale };
 }
 
-export const isDeferredFor = (D, base) => D.open && D.tags.some((k) => k.base === base && k.deferred);
+// The item's own and open sub-topics' uses of a tag. It is deferred while all of them are.
+export const usesOf = (D, base) => D.tags.concat(D.subTags).filter((k) => k.base === base);
+export function isDeferredFor(D, base) {
+  const uses = usesOf(D, base);
+  return D.open && uses.length > 0 && uses.every((k) => k.deferred);
+}
 
 export function pass(D, conds, words = []) {
   if (!conds.includes('is:done') && !D.open) return false;
@@ -57,7 +65,7 @@ export function pass(D, conds, words = []) {
       if (!D.stale) return false;
     } else if (c === 'is:due') {
       if (!D.item.due) return false;
-    } else if (!D.tags.some((k) => k.base === c) && !D.subTags.has(c)) {
+    } else if (!usesOf(D, c).length) {
       return false;
     }
   }

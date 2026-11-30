@@ -107,7 +107,7 @@ test('agenda deferral belongs to one agenda', () => {
 });
 
 test('a person tag can be done for now, in that person\'s filter only', () => {
-  const it = item({ tags: ['@evan:' + d(1), '@sam'], subs: [{ text: 'a', tags: ['@evan'], done: false }], touched: d(-20) });
+  const it = item({ tags: ['@evan:' + d(1), '@sam'], subs: [{ text: 'a', tags: ['@evan:' + d(1)], done: false }], touched: d(-20) });
   const D = derive(it, T);
   const evan = runView([D], ['@evan'], [], 'manual');
   assert.deepEqual([evan.main.length, evan.deferred.length, evan.deferTag], [0, 1, '@evan']);
@@ -119,11 +119,22 @@ test('a person tag can be done for now, in that person\'s filter only', () => {
   assert.equal(countFor([derive(it, plus(T, 1))], ['@evan']), 1);
   // a filter for an agenda goes by the agenda's deferral
   assert.equal(runView([derive(item({ tags: ['>john', '@evan:' + d(1)] }), T)], ['>john', '@evan'], [], 'manual').main.length, 1);
-  // entry line, round trip, and not on sub-topics
+  // a new sub-topic for that person brings it back
+  const more = { ...it, subs: it.subs.concat([{ text: 'b', tags: ['@evan'], done: false }]) };
+  assert.equal(countFor([derive(more, T)], ['@evan']), 1);
+  // through sub-topics only; a done sub-topic doesn't count
+  const only = item({ tags: [], subs: [{ text: 'a', tags: ['@evan:' + d(3)], done: false }, { text: 'b', tags: ['@evan'], done: true }], touched: d(-20) });
+  const O = derive(only, T);
+  assert.deepEqual([countFor([O], ['@evan']), runView([O], ['@evan'], [], 'manual').deferred.length, O.stale], [0, 1, false]);
+  assert.equal(countFor([derive(only, plus(T, 3))], ['@evan']), 1);
+  // entry line and round trip, also on sub-topics
   const p = parseLine('Send draft to @sam. @evan:+1d', T);
   assert.deepEqual([p.text, p.tags], ['Send draft to sam', ['@sam', '@evan:2026-12-01']]);
   assert.deepEqual(parseLine(serialize(item(p)), T).tags, p.tags);
-  assert.deepEqual(parseSub('Ask @sam:+1d', T), { text: 'Ask @sam:+1d', tags: [] });
+  const s = parseSub('Ask about it. @sam:+1d', T);
+  assert.deepEqual(s, { text: 'Ask about it', tags: ['@sam:2026-12-01'] });
+  assert.deepEqual(parseSub(serialize(s), T), s);
+  assert.deepEqual(parseSub('Ask >john:+1d !fri', T), { text: 'Ask >john:+1d !fri', tags: [] });
 });
 
 test('overdue, stale, done', () => {

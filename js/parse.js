@@ -1,5 +1,5 @@
-import { SIGILS, TAG_NAME, TAG_TYPES, typeOf } from './config.js?v=0.4.0';
-import { resolveDate, fmt, today } from './dates.js?v=0.4.0';
+import { SIGILS, TAG_NAME, TAG_TYPES, typeOf } from './config.js?v=0.4.1';
+import { resolveDate, fmt, today } from './dates.js?v=0.4.1';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])(' + TAG_NAME + ')(?::(\\S+))?$');
@@ -33,7 +33,7 @@ export const SUB_OPTS = { sigils: TAG_TYPES.filter((t) => t.onSubs).map((t) => t
 function tok(p, t, opts = ITEM_OPTS) {
   const m = TAG_RE.exec(p);
   if (m && opts.sigils.includes(m[1])) {
-    if (m[3] !== undefined && !(opts.dates && typeOf(m[1]).deferrable)) return { kind: 'text', raw: p };
+    if (m[3] !== undefined && !typeOf(m[1]).deferrable) return { kind: 'text', raw: p };
     let defer = null;
     if (m[3] !== undefined) {
       defer = resolveDate(m[3], t);

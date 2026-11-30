@@ -1,5 +1,5 @@
 // The only module that reads or writes persistent data. Swap the backend here.
-import { CONFIG } from './config.js?v=0.4.0';
+import { CONFIG } from './config.js?v=0.4.1';
 
 const VERSION = 1;
 
