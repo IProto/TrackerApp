@@ -13,6 +13,10 @@ npm run serve      # python -m http.server 8080
 npm test           # logic tests (node --test)
 ```
 
+## Releasing
+
+Run `npm run release` before each push to `main`. It bumps the version shown in settings and stamps it on every file reference, because GitHub Pages lets browsers cache each file for 10 minutes. `npm test` fails if a reference is missing it.
+
 ## Layout
 
 - `index.html` — page shell and Content-Security-Policy

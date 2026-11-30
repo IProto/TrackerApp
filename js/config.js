@@ -1,3 +1,6 @@
+// Set by `npm run release`, along with the ?v= on every file reference.
+export const VERSION = '0.2.0';
+
 export const CONFIG = {
   warnDays: 3,
   staleDays: 14,

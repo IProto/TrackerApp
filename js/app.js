@@ -1,12 +1,12 @@
-import { html, render } from '../vendor/preact-htm.js';
-import { CONFIG, TAG_TYPES, KEYWORDS } from './config.js';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js';
+import { html, render } from '../vendor/preact-htm.js?v=0.2.0';
+import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.2.0';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.2.0';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.2.0';
 import {
   parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
   countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js';
-import * as store from './store.js';
+} from './filter.js?v=0.2.0';
+import * as store from './store.js?v=0.2.0';
 
 // ---------- state ----------
 
@@ -310,6 +310,7 @@ function Settings() {
       placeholder="https://company.atlassian.net/browse/" value=${url}
       onInput=${(e) => commit({ settings: { ...S.data.settings, jiraUrl: e.target.value } })} />
     ${bad && html`<div class="err">Invalid URL</div>`}
+    <div class="meta">v${VERSION}</div>
   </div>`;
 }
 
