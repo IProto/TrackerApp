@@ -20,6 +20,7 @@ const S = {
   side: null, // sidebar drag: { kind, id, over: { kind, id }, where }
   editingFolder: null, folderDraft: '', showSettings: false,
   allSubs: false, subsOpen: {}, subEdit: null, subEditText: '', subDraftFor: null,
+  agPop: null, agQuery: '', // open agenda popup: { key, left } of the row it belongs to
   calMonth: null, // 'YYYY-MM' the calendar was moved to, or null to follow the open item / today
   saveError: null, importError: null,
   focusGrip: null,
@@ -199,7 +200,7 @@ function dueView(D, warnDays) {
 
 function pillsFor(D, agendaRow, agenda) {
   const pills = [];
-  TAG_TYPES.forEach((type) => {
+  TAG_TYPES.filter((type) => !type.grouped).forEach((type) => {
     D.tags.filter((k) => k.sigil === type.sigil).forEach((k) => {
       if (agendaRow && k.sigil === '>' && k.name === agenda && !k.deferred) return;
       if (k.deferred) {
@@ -211,6 +212,71 @@ function pillsFor(D, agendaRow, agenda) {
   });
   return pills;
 }
+
+// One pill for all of an item's agendas; it opens a checklist of every agenda.
+function agendaPill(D, hide) {
+  const tags = D.tags.filter((k) => k.sigil === '>' && k.name !== hide);
+  if (!tags.length) return { label: '>', cls: 'pill agenda-empty', aria: 'Agendas' };
+  const live = tags.filter((k) => !k.deferred);
+  const lead = live[0] || tags[0];
+  const more = tags.length - 1;
+  const label = lead.deferred ? lead.base + ', ' + fmt(lead.defer) : lead.base;
+  return {
+    label: label + (more ? ' +' + more : ''),
+    cls: 'pill' + (live.length ? ' agenda' : ' deferred'),
+    aria: 'Agendas: ' + tags.map((k) => k.name).join(', '),
+  };
+}
+
+function AgendaPopup({ it, D, hide, left, set1 }) {
+  const known = Object.keys(tagUse(S.data.items)['>']);
+  const mine = Object.fromEntries(D.tags.filter((k) => k.sigil === '>').map((k) => [k.name, k]));
+  const q = S.agQuery.trim().toLowerCase().replace(/^>/, '');
+  const names = [...new Set(known.concat(Object.keys(mine)))]
+    .filter((n) => n !== hide && n.startsWith(q))
+    .sort();
+  const toggle = (name) => {
+    const on = !!mine[name];
+    set1({ tags: on ? it.tags.filter((s) => tagBase(s) !== '>' + name) : it.tags.concat(['>' + name]) });
+  };
+  const close = () => set({ agPop: null, agQuery: '' });
+  return html`<div class="agpop" role="dialog" aria-label="Agendas" style=${{ left: left + 'px' }}
+      onKeyDown=${(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+    <input class="box agq" type="text" aria-label="Find or add agenda" placeholder="Agenda" autocomplete="off" spellcheck="false"
+      value=${S.agQuery} ref=${(el) => { refs.agq = el; }}
+      onInput=${(e) => set({ agQuery: e.target.value })}
+      onKeyDown=${(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (names.length) toggle(names[0]);
+        else if (/^[a-z][a-z0-9-]*$/.test(q)) toggle(q);
+        else return;
+        set({ agQuery: '' });
+      }} />
+    <div class="aglist">
+      ${names.map((n) => {
+        const k = mine[n];
+        return html`<div class="agrow" key=${n}>
+          <label class="agcheck">
+            <input class="ck" type="checkbox" checked=${!!k} onChange=${() => toggle(n)} />
+            <span>${'>' + n}</span>
+            ${k && k.deferred && html`<span class="hint">${fmt(k.defer)}</span>`}
+          </label>
+          <button class="x" aria-label=${'Open >' + n} onClick=${() => { close(); go(['>' + n]); }}>
+            <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" class="icon"><path d="M3.5 2 6.5 5 3.5 8"></path></svg>
+          </button>
+        </div>`;
+      })}
+      ${!names.length && /^[a-z][a-z0-9-]*$/.test(q) && html`<button class="opt" onClick=${() => { toggle(q); set({ agQuery: '' }); }}>
+        <span>${'>' + q}</span><span class="hint">new</span></button>`}
+    </div>
+  </div>`;
+}
+
+// Closes the agenda popup on a click outside it.
+document.addEventListener('mousedown', (e) => {
+  if (S.agPop && !e.target.closest('.agpop') && !e.target.closest('.agtrigger')) set({ agPop: null, agQuery: '' });
+});
 
 const X = (size = 10) => html`<svg aria-hidden="true" width=${size} height=${size} viewBox="0 0 10 10" class="icon"><path d="M2 2l6 6"></path><path d="M8 2l-6 6"></path></svg>`;
 const PLUS = html`<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" class="icon"><path d="M6 2v8"></path><path d="M2 6h8"></path></svg>`;
@@ -322,6 +388,9 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   const subs = it.subs || [];
   const subsDone = subs.filter((x) => x.done).length;
   const subsShown = !expanded && subs.length > 0 && (S.subsOpen[it.id] ?? S.allSubs);
+  const hideAgenda = agendaRow ? agenda : null;
+  const ag = agendaPill(D, hideAgenda);
+  const agOpen = !!S.agPop && S.agPop.key === gkey + ':' + it.id;
 
   const deferTo = (dateIso) => set1({
     tags: it.tags.map((s) => {
@@ -386,6 +455,14 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       aria-label=${subsDone + ' of ' + subs.length + ' sub-topics done'}
       onClick=${() => set({ subsOpen: { ...S.subsOpen, [it.id]: !subsShown } })}>${subsDone}/${subs.length}</button>`}
     <div class="tags">
+      <button class=${ag.cls + ' agtrigger'} aria-label=${ag.aria} aria-expanded=${agOpen} aria-haspopup="dialog"
+        onClick=${(e) => {
+          if (agOpen) return set({ agPop: null, agQuery: '' });
+          const rowEl = e.currentTarget.closest('.row');
+          const left = Math.max(8, Math.min(e.currentTarget.getBoundingClientRect().left - rowEl.getBoundingClientRect().left, rowEl.clientWidth - 248));
+          set({ agPop: { key, left }, agQuery: '' });
+          focusLater('agq');
+        }}>${ag.label}</button>
       ${pillsFor(D, agendaRow, agenda).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
       ${inAgenda && html`
         <button class="gh" onClick=${() => {
@@ -400,6 +477,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       ${c.staleView && D.stale && html`<span class="meta">${D.age}d</span><button class="gh" onClick=${() => set1({})}>Keep</button>`}
       ${due && html`<span class=${due.cls}>${due.label}</span>`}
     </div>
+    ${agOpen && html`<${AgendaPopup} it=${it} D=${D} hide=${hideAgenda} left=${S.agPop.left} set1=${set1} />`}
   </div>`;
 
   const deferRow = deferOpen && html`<div class="deferrow" role="group" aria-label="Defer">

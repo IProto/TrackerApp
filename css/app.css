@@ -234,3 +234,19 @@ a.tkey.link:hover { color: var(--accent); text-decoration: underline; }
 .gh.iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #44464d; }
 .gh.iconbtn .icon { stroke-width: 1.6; }
 .gh.iconbtn.on { color: var(--accent-fg); }
+
+/* agenda group pill and popup */
+.row { position: relative; }
+.pill.agenda-empty { color: #a3a5ab; border-style: dashed; min-width: 26px; }
+.row:hover .pill.agenda-empty { color: var(--muted); border-color: #b9bbc2; }
+.agpop {
+  position: absolute; top: calc(100% - 4px); z-index: 12; width: 240px; padding: 6px;
+  background: #fff; border: 1px solid #d5d6db; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.agq { height: 28px; padding: 0 8px; font-size: 12.5px; outline: none; }
+.aglist { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.agrow { display: flex; align-items: center; gap: 2px; border-radius: 5px; }
+.agrow:hover { background: #f4f4f6; }
+.agcheck { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px; cursor: pointer; }
+.agcheck .hint { margin-left: auto; }
