@@ -18,7 +18,7 @@ const S = {
   acKey: null, acIndex: 0, acOff: false,
   armId: null, dragId: null, overKey: null,
   side: null, // sidebar drag: { kind, id, over: { kind, id }, where }
-  editingFolder: null, folderDraft: '',
+  editingFolder: null, folderDraft: '', showSettings: false,
   saveError: null, importError: null,
   focusGrip: null,
 };
@@ -212,6 +212,31 @@ const X = (size = 10) => html`<svg aria-hidden="true" width=${size} height=${siz
 const PLUS = html`<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" class="icon"><path d="M6 2v8"></path><path d="M2 6h8"></path></svg>`;
 const CHEV = (open) => html`<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" class=${'icon chev' + (open ? ' open' : '')}><path d="M3.5 2 6.5 5 3.5 8"></path></svg>`;
 
+// Jira link prefix from settings, or null when unset or not an http(s) URL.
+const jiraBase = () => {
+  const u = ((S.data.settings || {}).jiraUrl || '').trim();
+  return /^https?:\/\/\S+$/i.test(u) ? u : null;
+};
+function TicketKey(word) {
+  const base = jiraBase();
+  if (!base) return html`<span class="tkey">${word}</span>`;
+  const m = /^(.*?)([.,;:)]?)$/.exec(word);
+  return html`<a class="tkey link" href=${base + m[1]} target="_blank" rel="noopener noreferrer"
+    onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${m[1]}</a>${m[2]}`;
+}
+
+function Settings() {
+  const url = (S.data.settings || {}).jiraUrl || '';
+  const bad = url.trim() !== '' && !jiraBase();
+  return html`<div class="settings">
+    <label class="setlabel" for="jira-url">Jira URL</label>
+    <input id="jira-url" class="box setinput" type="text" autocomplete="off" spellcheck="false"
+      placeholder="https://company.atlassian.net/browse/" value=${url}
+      onInput=${(e) => commit({ settings: { ...S.data.settings, jiraUrl: e.target.value } })} />
+    ${bad && html`<div class="err">Invalid URL</div>`}
+  </div>`;
+}
+
 function Row({ D, i, list, c, gkey, deferredRow }) {
   const it = D.item;
   const set1 = (patch, ui) => patchItem(it.id, { ...patch, touched: tIso() }, ui);
@@ -246,6 +271,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
     focusLater('edit');
   };
   const editAc = expanded ? acVM('edit', editText, 'entry', editApply) : { open: false };
+  const toggleOpen = () => set({ expandedId: expanded ? null : it.id, editBase: null, subDraft: '', acKey: null });
 
   let shadow = '';
   if (canMove && S.dragId && S.dragId !== it.id && S.overKey === key) {
@@ -282,10 +308,10 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       onChange=${() => (isDone
         ? set1({ state: 'open', closed: null })
         : set1({ state: 'done', closed: tIso() }, { deferId: null }))} />
-    <button class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} aria-expanded=${expanded}
-      onClick=${() => set({ expandedId: expanded ? null : it.id, editBase: null, subDraft: '', acKey: null })}>
-      ${textSegments(it.text).map((s) => (s.key ? html`<span class="tkey">${s.text}</span>` : html`<span>${s.text}</span>`))}
-    </button>
+    <div class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} role="button" tabindex="0" aria-expanded=${expanded}
+      onClick=${toggleOpen} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } }}>
+      ${textSegments(it.text).map((s) => (s.key ? TicketKey(s.text) : html`<span>${s.text}</span>`))}
+    </div>
     ${it.note && html`<svg role="img" aria-label="Has notes" width="12" height="12" viewBox="0 0 12 12" class="icon note"><path d="M2 3h8"></path><path d="M2 6h8"></path><path d="M2 9h5"></path></svg>`}
     ${subs.length > 0 && html`<span class="meta">${subsDone}/${subs.length}</span>`}
     <div class="tags">
@@ -517,6 +543,7 @@ function Sidebar({ all, words, fkey, savedMatch }) {
       <${NavRow} label="Stale" conds=${['is:stale']} alert="soon" all=${all} words=${words} fkey=${fkey} />
     </div>
     <div class="sfoot">
+      ${S.showSettings && html`<${Settings} />`}
       ${S.saveError && html`<div class="err">${S.saveError}</div>`}
       ${S.importError && html`<div class="err">${S.importError}</div>`}
       <div class="io">
@@ -527,6 +554,10 @@ function Sidebar({ all, words, fkey, savedMatch }) {
         }}>Export</button>
         <button class="gh" onClick=${() => refs.importInput && refs.importInput.click()}>Import</button>
         <span class="meta">${S.data.lastExport ? fmt(S.data.lastExport) : ''}</span>
+        <button class=${'x gear' + (S.showSettings ? ' on' : '')} aria-label="Settings" aria-expanded=${!!S.showSettings}
+          onClick=${() => set({ showSettings: !S.showSettings })}>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" class="icon"><circle cx="7" cy="7" r="2"></circle><path d="M7 1.5v1.6M7 10.9v1.6M1.5 7h1.6M10.9 7h1.6M3.1 3.1l1.1 1.1M9.8 9.8l1.1 1.1M3.1 10.9l1.1-1.1M9.8 4.2l1.1-1.1"></path></svg>
+        </button>
         <input type="file" accept="application/json,.json" hidden ref=${importRef} onChange=${async (e) => {
           const file = e.target.files[0];
           e.target.value = '';

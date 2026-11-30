@@ -3,7 +3,7 @@ import { CONFIG } from './config.js';
 
 const VERSION = 1;
 
-export const emptyData = () => ({ version: VERSION, items: [], filters: [], folders: [], lastExport: null });
+export const emptyData = () => ({ version: VERSION, items: [], filters: [], folders: [], lastExport: null, settings: { jiraUrl: '' } });
 
 // Reorder needs distinct order values; spread out any duplicates, keeping the sequence.
 function fixOrder(items) {
@@ -23,6 +23,7 @@ function normalize(d) {
     filters: Array.isArray(d.filters) ? d.filters : [],
     folders: Array.isArray(d.folders) ? d.folders : [],
     lastExport: d.lastExport || null,
+    settings: { ...base.settings, ...(d.settings || {}) },
   };
 }
 

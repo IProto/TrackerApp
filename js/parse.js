@@ -45,10 +45,38 @@ function tok(p, t) {
   return { kind: 'text', raw: p };
 }
 
-// One entry line -> { text, tags, due }. Tokens at the start or end are dropped from
-// the text; tokens between words leave their word behind.
+// A token may carry trailing punctuation ("@john," "!fri."), which stays with its word.
+function tokP(p, t) {
+  const k = tok(p, t);
+  if (k.kind !== 'text') return { ...k, suffix: '' };
+  const m = /^(.+?)([.,;:!?)]+)$/.exec(p);
+  if (m) {
+    const core = tok(m[1], t);
+    if (core.kind !== 'text') return { ...core, suffix: m[2] };
+  }
+  return k;
+}
+
+// One entry line -> { text, tags, due }.
+// With a period followed only by tokens ("text. @sam #x !fri"), everything before the
+// period stays in the text (tags leave their name) and tokens after it are labels only.
+// Without one, tokens at the start or end are dropped and tokens between words leave
+// their word behind.
 export function parseLine(raw, t = today()) {
-  const parts = String(raw).trim().split(/\s+/).filter(Boolean).map((p) => tok(p, t));
+  const strs = String(raw).trim().split(/\s+/).filter(Boolean);
+  let split = -1;
+  for (let i = strs.length - 1; i >= 0; i--) {
+    if (strs[i].endsWith('.')) {
+      split = i;
+      break;
+    }
+    if (tokP(strs[i], t).kind === 'text') break;
+  }
+  if (split >= 0) {
+    strs[split] = strs[split].slice(0, -1);
+    if (!strs[split]) strs.splice(split--, 1);
+  }
+  const parts = strs.map((p) => tokP(p, t));
   let first = -1;
   let last = -1;
   parts.forEach((k, i) => {
@@ -57,17 +85,17 @@ export function parseLine(raw, t = today()) {
       last = i;
     }
   });
+  const keepWord = (i) => (split >= 0 ? i <= split : i > first && i < last);
   const words = [];
   let tags = [];
   let due = null;
   parts.forEach((k, i) => {
-    const inside = i > first && i < last;
     if (k.kind === 'tag') {
       tags = mergeTags(tags, [k.tag]);
-      if (inside) words.push(k.name);
+      if (keepWord(i)) words.push(k.name + k.suffix);
     } else if (k.kind === 'date') {
       due = k.date;
-      if (inside) words.push(fmt(k.date));
+      if (keepWord(i)) words.push(fmt(k.date) + k.suffix);
     } else {
       words.push(k.raw);
     }
@@ -75,8 +103,10 @@ export function parseLine(raw, t = today()) {
   return { text: words.join(' '), tags, due };
 }
 
+// The edit line: text, then a period and the tags and due date.
 export function serialize(it) {
-  return [it.text].concat(it.tags, it.due ? ['!' + it.due] : []).join(' ');
+  const toks = it.tags.concat(it.due ? ['!' + it.due] : []);
+  return toks.length ? it.text + '. ' + toks.join(' ') : it.text;
 }
 
 // Splits text into plain runs and ticket keys like PROJ-123.

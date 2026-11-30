@@ -48,8 +48,30 @@ test('ticket keys stay in text', () => {
 test('edit round trip drops a removed tag', () => {
   const it = item({ text: 'Chase vendor', tags: ['@sam', '>john'], due: '2026-12-04' });
   const line = serialize(it);
-  assert.equal(line, 'Chase vendor @sam >john !2026-12-04');
-  assert.deepEqual(parseLine(line.replace(' @sam', ''), T).tags, ['>john']);
+  assert.equal(line, 'Chase vendor. @sam >john !2026-12-04');
+  const p = parseLine(line.replace(' @sam', ''), T);
+  assert.deepEqual([p.text, p.tags, p.due], ['Chase vendor', ['>john'], '2026-12-04']);
+});
+
+test('text before a period keeps tag words', () => {
+  let p = parseLine('ABC-1234 being worked on by @john.', T);
+  assert.deepEqual([p.text, p.tags], ['ABC-1234 being worked on by john', ['@john']]);
+  p = parseLine('ABC-1234 being worked on by @john. #platform !fri', T);
+  assert.deepEqual([p.text, p.tags, p.due], ['ABC-1234 being worked on by john', ['@john', '#platform'], '2026-12-04']);
+  p = parseLine('Ask @sam, then @dana about it. >john', T);
+  assert.deepEqual([p.text, p.tags], ['Ask sam, then dana about it', ['@sam', '@dana', '>john']]);
+});
+
+test('a period mid-text is not a separator', () => {
+  const p = parseLine('Call J. Smith about it @sam', T);
+  assert.deepEqual([p.text, p.tags], ['Call J. Smith about it', ['@sam']]);
+});
+
+test('period form round-trips through the edit line', () => {
+  const p = parseLine('worked on by @john. #platform', T);
+  const again = parseLine(serialize(item(p)), T);
+  assert.deepEqual([again.text, again.tags], [p.text, p.tags]);
+  assert.equal(serialize(item({ text: 'No tags' })), 'No tags');
 });
 
 test('mergeTags adds filter tags without duplicates', () => {
