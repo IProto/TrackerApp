@@ -5,10 +5,11 @@ export const CONFIG = {
 };
 
 // Tag types. Order here is the display order on rows. A new type is one added row.
+// onSubs: the type can also be used on sub-topics.
 export const TAG_TYPES = [
   { sigil: '>', kind: 'agenda', label: 'agenda', none: 'No agenda', deferrable: true },
-  { sigil: '@', kind: 'person', label: 'person', none: 'No person' },
-  { sigil: '#', kind: 'topic', label: 'topic', none: 'No topic' },
+  { sigil: '@', kind: 'person', label: 'person', none: 'No person', onSubs: true },
+  { sigil: '#', kind: 'topic', label: 'topic', none: 'No topic', onSubs: true },
 ];
 
 export const SIGILS = TAG_TYPES.map((t) => t.sigil).join('');

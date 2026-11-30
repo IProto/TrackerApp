@@ -35,7 +35,9 @@ export function derive(item, t, cfg = CONFIG) {
   const dueDiff = item.due ? daysFrom(item.due, t) : null;
   const age = diff(t, parseIso(item.touched));
   const stale = open && age >= cfg.staleDays && !(item.due && dueDiff >= 0) && !tags.some((k) => k.deferred);
-  return { item, tags, open, dueDiff, age, stale };
+  // Tags on open sub-topics also count when matching a tag condition.
+  const subTags = new Set((item.subs || []).filter((x) => !x.done).flatMap((x) => x.tags || []));
+  return { item, tags, subTags, open, dueDiff, age, stale };
 }
 
 export const isDeferredFor = (D, agenda) =>
@@ -52,12 +54,13 @@ export function pass(D, conds, words = []) {
       if (!D.stale) return false;
     } else if (c === 'is:due') {
       if (!D.item.due) return false;
-    } else if (!D.tags.some((k) => k.base === c)) {
+    } else if (!D.tags.some((k) => k.base === c) && !D.subTags.has(c)) {
       return false;
     }
   }
   if (words.length) {
-    const hay = (D.item.text + ' ' + D.tags.map((k) => k.base).join(' ')).toLowerCase();
+    const subs = (D.item.subs || []).map((x) => x.text + ' ' + (x.tags || []).join(' '));
+    const hay = [D.item.text, ...D.tags.map((k) => k.base), ...subs].join(' ').toLowerCase();
     if (!words.every((w) => hay.includes(w))) return false;
   }
   return true;
@@ -124,9 +127,13 @@ export function orderBetween(prev, next) {
 export function tagUse(items) {
   const use = {};
   for (const s of SIGILS) use[s] = {};
-  items.forEach((it) => it.tags.forEach((s) => {
+  const add = (s) => {
     const k = parseTag(s);
     use[k.sigil][k.name] = (use[k.sigil][k.name] || 0) + 1;
-  }));
+  };
+  items.forEach((it) => {
+    it.tags.forEach(add);
+    (it.subs || []).forEach((x) => (x.tags || []).forEach(add));
+  });
   return use;
 }

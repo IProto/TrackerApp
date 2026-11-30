@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLine, serialize, mergeTags, textSegments } from '../js/parse.js';
+import { parseLine, parseSub, serialize, mergeTags, textSegments } from '../js/parse.js';
 import { resolveDate, iso, plus } from '../js/dates.js';
 import { derive, pass, countFor, runView, parseCond, orderBetween, agendaOf } from '../js/filter.js';
 
@@ -123,4 +123,20 @@ test('conditions and agenda detection', () => {
   assert.equal(agendaOf(['>john', '#x']), 'john');
   assert.equal(agendaOf(['>john', '>dana']), null);
   assert.equal(orderBetween({ item: { order: 1 } }, { item: { order: 2 } }), 1.5);
+});
+
+test('sub-topic lines take @ and # tags only', () => {
+  let p = parseSub('Data gaps from @priya ABC-12. #routing', T);
+  assert.deepEqual([p.text, p.tags], ['Data gaps from priya ABC-12', ['@priya', '#routing']]);
+  p = parseSub('Rollout order @sam', T);
+  assert.deepEqual([p.text, p.tags], ['Rollout order', ['@sam']]);
+  p = parseSub('Ask >john about !fri', T);
+  assert.deepEqual([p.text, p.tags], ['Ask >john about !fri', []]);
+});
+
+test('open sub-topic tags make the item match', () => {
+  const D = derive(item({ subs: [{ text: 'gaps', tags: ['@priya'], done: false }, { text: 'old', tags: ['@marco'], done: true }] }), T);
+  assert.ok(pass(D, ['@priya']));
+  assert.ok(!pass(D, ['@marco']));
+  assert.ok(pass(D, [], ['gaps']));
 });

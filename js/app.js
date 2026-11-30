@@ -1,7 +1,7 @@
 import { html, render } from '../vendor/preact-htm.js';
 import { CONFIG, TAG_TYPES, KEYWORDS } from './config.js';
 import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js';
-import { parseLine, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments } from './parse.js';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js';
 import {
   parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
   countFor, runView, groupBy, orderBetween, tagUse,
@@ -19,6 +19,8 @@ const S = {
   armId: null, dragId: null, overKey: null,
   side: null, // sidebar drag: { kind, id, over: { kind, id }, where }
   editingFolder: null, folderDraft: '', showSettings: false,
+  allSubs: false, subsOpen: {}, subEdit: null, subEditText: '', subDraftFor: null,
+  calMonth: null, // 'YYYY-MM' the calendar was moved to, or null to follow the open item / today
   saveError: null, importError: null,
   focusGrip: null,
 };
@@ -64,7 +66,8 @@ function acList(text, mode) {
   const m = /(?:^|\s)(\S+)$/.exec(text);
   const last = m ? m[1] : '';
   if (!last) return none;
-  const sigils = TAG_TYPES.map((t) => '\\' + t.sigil).join('');
+  const allowed = mode === 'sub' ? SUB_OPTS.sigils : TAG_TYPES.map((t) => t.sigil).join('');
+  const sigils = allowed.split('').map((ch) => '\\' + ch).join('');
   let mm;
   if ((mm = new RegExp('^([' + sigils + '])([A-Za-z0-9-]*)$').exec(last))) {
     const type = mm[1];
@@ -73,11 +76,12 @@ function acList(text, mode) {
     const names = Object.keys(reg).filter((n) => n.startsWith(q))
       .sort((a, b) => reg[b] - reg[a] || (a < b ? -1 : 1)).slice(0, 6);
     const items = names.map((n) => ({ label: type + n, hint: '' + reg[n], value: type + n }));
-    if (mode === 'entry' && q && /^[a-z]/.test(q) && !Object.hasOwn(reg, q)) {
+    if (mode !== 'filter' && q && /^[a-z]/.test(q) && !Object.hasOwn(reg, q)) {
       items.push({ label: type + q, hint: 'new', value: type + q });
     }
     return { items, isDate: false, pre: '' };
   }
+  if (mode === 'sub') return none;
   if (mode === 'filter') {
     const lo = last.toLowerCase();
     if (lo.length < 2 || !lo.startsWith('is')) return none;
@@ -237,6 +241,70 @@ function Settings() {
   </div>`;
 }
 
+const TextWithKeys = (text) => textSegments(text).map((s) => (s.key ? TicketKey(s.text) : html`<span>${s.text}</span>`));
+
+// Sub-topic checklist with in-place editing, plus the add line.
+function SubList({ it, set1 }) {
+  const subs = it.subs || [];
+  const addKey = 'subadd:' + it.id;
+  const draft = S.subDraftFor === it.id ? S.subDraft : '';
+  const saveSub = (si, line) => {
+    const p = parseSub(line, T());
+    if (!p.text) return set({ subEdit: null, acKey: null });
+    set1({ subs: subs.map((y, j) => (j === si ? { ...y, text: p.text, tags: p.tags } : y)) }, { subEdit: null, acKey: null });
+  };
+  const addSub = () => {
+    const p = parseSub(draft, T());
+    if (p.text) set1({ subs: subs.concat([{ text: p.text, tags: p.tags, done: false }]) }, { subDraft: '', acKey: null });
+  };
+  const addApply = (value) => {
+    set({ subDraft: replaceLast(draft, value), subDraftFor: it.id, acIndex: 0, acOff: false, acKey: addKey });
+    focusLater('subAdd:' + it.id);
+  };
+  return html`
+    ${subs.map((x, si) => {
+      const editing = S.subEdit && S.subEdit.id === it.id && S.subEdit.idx === si;
+      const startEdit = () => {
+        set({ subEdit: { id: it.id, idx: si }, subEditText: serialize({ text: x.text, tags: x.tags || [] }), acKey: null });
+        focusLater('subEdit');
+      };
+      const editApply = (value) => {
+        set({ subEditText: replaceLast(S.subEditText, value), acIndex: 0, acOff: false, acKey: 'subedit' });
+        focusLater('subEdit');
+      };
+      const editKeys = acKeys('subedit', () => S.subEditText, 'sub', editApply, () => saveSub(si, S.subEditText));
+      return html`<div class="subrow" key=${si}>
+        <input class="ck" type="checkbox" checked=${x.done} aria-label=${(x.done ? 'Reopen: ' : 'Done: ') + x.text}
+          onChange=${() => set1({ subs: subs.map((y, j) => (j === si ? { ...y, done: !y.done } : y)) })} />
+        ${editing
+          ? html`<div class="acwrap box subedit"
+                onFocusOut=${(e) => { if (!e.currentTarget.contains(e.relatedTarget) && S.subEdit) saveSub(si, S.subEditText); }}>
+              <input class="bare" type="text" aria-label="Edit sub-topic" autocomplete="off" value=${S.subEditText}
+                ref=${(el) => { if (el) refs.subEdit = el; }}
+                onInput=${(e) => set({ subEditText: e.target.value, acKey: 'subedit', acIndex: 0, acOff: false })}
+                onKeyDown=${(e) => {
+                  const listOpen = acState('subedit', S.subEditText, 'sub').items.length > 0;
+                  if (e.key === 'Escape' && !listOpen) { set({ subEdit: null, acKey: null }); return; }
+                  editKeys(e);
+                }} />
+              <${AcDrop} ac=${acVM('subedit', S.subEditText, 'sub', editApply)} />
+            </div>`
+          : html`<div class=${'subtext' + (x.done ? ' done' : '')} role="button" tabindex="0" aria-label=${'Edit: ' + x.text}
+              onClick=${startEdit} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); startEdit(); } }}>${TextWithKeys(x.text)}</div>
+            ${(x.tags || []).map((tg) => html`<button class="pill" aria-label=${'Filter by ' + tg} onClick=${() => go([tg])}>${tg}</button>`)}`}
+        <button class="x" aria-label=${'Remove: ' + x.text} onClick=${() => set1({ subs: subs.filter((_, j) => j !== si) }, { subEdit: null })}>${X()}</button>
+      </div>`;
+    })}
+    <div class="subadd acwrap" onFocusOut=${acBlur}>
+      ${PLUS}
+      <input class="bare" type="text" aria-label="Add sub-topic" autocomplete="off" placeholder="Add sub-topic"
+        value=${draft} ref=${(el) => { if (el) refs['subAdd:' + it.id] = el; }}
+        onInput=${(e) => set({ subDraft: e.target.value, subDraftFor: it.id, acKey: addKey, acIndex: 0, acOff: false })}
+        onKeyDown=${acKeys(addKey, () => (S.subDraftFor === it.id ? S.subDraft : ''), 'sub', addApply, addSub)} />
+      <${AcDrop} ac=${acVM(addKey, draft, 'sub', addApply)} />
+    </div>`;
+}
+
 function Row({ D, i, list, c, gkey, deferredRow }) {
   const it = D.item;
   const set1 = (patch, ui) => patchItem(it.id, { ...patch, touched: tIso() }, ui);
@@ -253,6 +321,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   const due = dueView(D, CONFIG.warnDays);
   const subs = it.subs || [];
   const subsDone = subs.filter((x) => x.done).length;
+  const subsShown = !expanded && subs.length > 0 && (S.subsOpen[it.id] ?? S.allSubs);
 
   const deferTo = (dateIso) => set1({
     tags: it.tags.map((s) => {
@@ -271,7 +340,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
     focusLater('edit');
   };
   const editAc = expanded ? acVM('edit', editText, 'entry', editApply) : { open: false };
-  const toggleOpen = () => set({ expandedId: expanded ? null : it.id, editBase: null, subDraft: '', acKey: null });
+  const toggleOpen = () => set({ expandedId: expanded ? null : it.id, editBase: null, subDraft: '', subEdit: null, acKey: null, calMonth: null });
 
   let shadow = '';
   if (canMove && S.dragId && S.dragId !== it.id && S.overKey === key) {
@@ -310,10 +379,12 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
         : set1({ state: 'done', closed: tIso() }, { deferId: null }))} />
     <div class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} role="button" tabindex="0" aria-expanded=${expanded}
       onClick=${toggleOpen} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } }}>
-      ${textSegments(it.text).map((s) => (s.key ? TicketKey(s.text) : html`<span>${s.text}</span>`))}
+      ${TextWithKeys(it.text)}
     </div>
     ${it.note && html`<svg role="img" aria-label="Has notes" width="12" height="12" viewBox="0 0 12 12" class="icon note"><path d="M2 3h8"></path><path d="M2 6h8"></path><path d="M2 9h5"></path></svg>`}
-    ${subs.length > 0 && html`<span class="meta">${subsDone}/${subs.length}</span>`}
+    ${subs.length > 0 && html`<button class=${'subcount' + (subsShown ? ' on' : '')} aria-pressed=${subsShown}
+      aria-label=${subsDone + ' of ' + subs.length + ' sub-topics done'}
+      onClick=${() => set({ subsOpen: { ...S.subsOpen, [it.id]: !subsShown } })}>${subsDone}/${subs.length}</button>`}
     <div class="tags">
       ${pillsFor(D, agendaRow, agenda).map((p) => html`<button class=${p.cls} aria-label=${p.aria} onClick=${() => go([p.base])}>${p.label}</button>`)}
       ${inAgenda && html`
@@ -338,23 +409,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   </div>`;
 
   const open = expanded && html`<div class="openitem">
-    ${subs.map((x, si) => html`<div class="subrow">
-      <input class="ck" type="checkbox" checked=${x.done} aria-label=${(x.done ? 'Reopen: ' : 'Done: ') + x.text}
-        onChange=${() => set1({ subs: subs.map((y, j) => (j === si ? { ...y, done: !y.done } : y)) })} />
-      <span class=${'subtext' + (x.done ? ' done' : '')}>${x.text}</span>
-      <button class="x" aria-label=${'Remove: ' + x.text} onClick=${() => set1({ subs: subs.filter((_, j) => j !== si) })}>${X()}</button>
-    </div>`)}
-    <div class="subadd">
-      ${PLUS}
-      <input class="bare" type="text" aria-label="Add sub-topic" autocomplete="off" placeholder="Add sub-topic"
-        value=${S.subDraft} onInput=${(e) => set({ subDraft: e.target.value })}
-        onKeyDown=${(e) => {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          const tx = S.subDraft.trim();
-          if (tx) set1({ subs: subs.concat([{ text: tx, done: false }]) }, { subDraft: '' });
-        }} />
-    </div>
+    <${SubList} it=${it} set1=${set1} />
     <textarea class="box notes" aria-label="Notes" placeholder="Notes" rows="2" value=${it.note}
       onInput=${(e) => set1({ note: e.target.value })}></textarea>
     <div class="editline">
@@ -373,7 +428,58 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
     </div>
   </div>`;
 
-  return html`${row}${deferRow}${open}`;
+  const subsOnly = subsShown && html`<div class="openitem subsonly"><${SubList} it=${it} set1=${set1} /></div>`;
+
+  return html`${row}${deferRow}${open}${subsOnly}`;
+}
+
+// ---------- calendar ----------
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// First day of the week from the browser locale (0 = Sunday), Sunday if unknown.
+const WEEK_START = (() => {
+  try {
+    const loc = new Intl.Locale(navigator.language);
+    const info = loc.getWeekInfo ? loc.getWeekInfo() : loc.weekInfo;
+    return info && info.firstDay ? info.firstDay % 7 : 0;
+  } catch (e) {
+    return 0;
+  }
+})();
+
+function Calendar() {
+  const todayIso = tIso();
+  const open = S.expandedId && S.data.items.find((x) => x.id === S.expandedId);
+  const mark = open && open.due ? open.due : null;
+  const ym = S.calMonth || (mark || todayIso).slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const lead = (first.getDay() - WEEK_START + 7) % 7;
+  const days = new Date(y, m, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let d = 1; d <= days; d++) cells.push(iso(new Date(y, m - 1, d)));
+  const shift = (n) => {
+    const d = new Date(y, m - 1 + n, 1);
+    set({ calMonth: iso(d).slice(0, 7) });
+  };
+  const order = [0, 1, 2, 3, 4, 5, 6].map((i) => (i + WEEK_START) % 7);
+  return html`<div class="cal">
+    <div class="calhead">
+      <button class="x" aria-label="Previous month" onClick=${() => shift(-1)}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" class="icon"><path d="M6.5 2 3.5 5 6.5 8"></path></svg></button>
+      <button class="calmonth" aria-label=${'Show current month'} onClick=${() => set({ calMonth: null })}>${MONTH_NAMES[m - 1]} ${y}</button>
+      <button class="x" aria-label="Next month" onClick=${() => shift(1)}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" class="icon"><path d="M3.5 2 6.5 5 3.5 8"></path></svg></button>
+    </div>
+    <div class="calgrid" role="grid" aria-label=${MONTH_NAMES[m - 1] + ' ' + y}>
+      ${order.map((i) => html`<span class="calwd" aria-hidden="true">${DAY_LETTERS[i]}</span>`)}
+      ${cells.map((d) => (d
+        ? html`<span role="gridcell" class=${'calday' + (d === todayIso ? ' today' : '') + (d === mark ? ' mark' : '')}
+            aria-label=${DAY_NAMES[new Date(y, m - 1, +d.slice(8)).getDay()] + ' ' + fmt(d)} aria-current=${d === todayIso ? 'date' : null}>${+d.slice(8)}</span>`
+        : html`<span></span>`))}
+    </div>
+  </div>`;
 }
 
 // ---------- sidebar ----------
@@ -546,6 +652,7 @@ function Sidebar({ all, words, fkey, savedMatch }) {
       ${S.showSettings && html`<${Settings} />`}
       ${S.saveError && html`<div class="err">${S.saveError}</div>`}
       ${S.importError && html`<div class="err">${S.importError}</div>`}
+      <${Calendar} />
       <div class="io">
         <button class="gh" onClick=${() => {
           const d = tIso();
@@ -639,6 +746,8 @@ function App() {
           ${(S.conds.length > 0 || S.fDraft !== '') && html`<button class="x" aria-label="Clear filter" onClick=${() => go([])}>${X()}</button>`}
           <${AcDrop} ac=${fil} />
         </div>
+        <button class=${'gh tall' + (S.allSubs ? ' on' : '')} aria-pressed=${S.allSubs}
+          onClick=${() => set({ allSubs: !S.allSubs, subsOpen: {} })}>Sub-topics</button>
         <select class="sel" aria-label="Group by" value=${S.groupBy} onChange=${(e) => set({ groupBy: e.target.value })}>
           <option value="">No grouping</option>
           ${TAG_TYPES.map((tt) => html`<option value=${tt.sigil}>By ${tt.label}</option>`)}

@@ -1,4 +1,4 @@
-import { SIGILS, typeOf } from './config.js';
+import { SIGILS, TAG_TYPES, typeOf } from './config.js';
 import { resolveDate, fmt, today } from './dates.js';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
@@ -26,9 +26,13 @@ export function mergeTags(base, add) {
   return out;
 }
 
-function tok(p, t) {
+// What a line may contain: all tag types and a due date (items), or a subset (sub-topics).
+const ITEM_OPTS = { sigils: SIGILS, dates: true };
+export const SUB_OPTS = { sigils: TAG_TYPES.filter((t) => t.onSubs).map((t) => t.sigil).join(''), dates: false };
+
+function tok(p, t, opts = ITEM_OPTS) {
   const m = TAG_RE.exec(p);
-  if (m) {
+  if (m && opts.sigils.includes(m[1])) {
     if (m[3] !== undefined && !typeOf(m[1]).deferrable) return { kind: 'text', raw: p };
     let defer = null;
     if (m[3] !== undefined) {
@@ -37,7 +41,7 @@ function tok(p, t) {
     }
     return { kind: 'tag', tag: tagStr({ sigil: m[1], name: m[2].toLowerCase(), defer }), name: m[2].toLowerCase() };
   }
-  const d = /^!(\S+)$/.exec(p);
+  const d = opts.dates && /^!(\S+)$/.exec(p);
   if (d) {
     const date = resolveDate(d[1], t);
     if (date) return { kind: 'date', date };
@@ -46,12 +50,12 @@ function tok(p, t) {
 }
 
 // A token may carry trailing punctuation ("@john," "!fri."), which stays with its word.
-function tokP(p, t) {
-  const k = tok(p, t);
+function tokP(p, t, opts) {
+  const k = tok(p, t, opts);
   if (k.kind !== 'text') return { ...k, suffix: '' };
   const m = /^(.+?)([.,;:!?)]+)$/.exec(p);
   if (m) {
-    const core = tok(m[1], t);
+    const core = tok(m[1], t, opts);
     if (core.kind !== 'text') return { ...core, suffix: m[2] };
   }
   return k;
@@ -62,7 +66,7 @@ function tokP(p, t) {
 // period stays in the text (tags leave their name) and tokens after it are labels only.
 // Without one, tokens at the start or end are dropped and tokens between words leave
 // their word behind.
-export function parseLine(raw, t = today()) {
+export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
   const strs = String(raw).trim().split(/\s+/).filter(Boolean);
   let split = -1;
   for (let i = strs.length - 1; i >= 0; i--) {
@@ -70,13 +74,13 @@ export function parseLine(raw, t = today()) {
       split = i;
       break;
     }
-    if (tokP(strs[i], t).kind === 'text') break;
+    if (tokP(strs[i], t, opts).kind === 'text') break;
   }
   if (split >= 0) {
     strs[split] = strs[split].slice(0, -1);
     if (!strs[split]) strs.splice(split--, 1);
   }
-  const parts = strs.map((p) => tokP(p, t));
+  const parts = strs.map((p) => tokP(p, t, opts));
   let first = -1;
   let last = -1;
   parts.forEach((k, i) => {
@@ -105,8 +109,14 @@ export function parseLine(raw, t = today()) {
 
 // The edit line: text, then a period and the tags and due date.
 export function serialize(it) {
-  const toks = it.tags.concat(it.due ? ['!' + it.due] : []);
+  const toks = (it.tags || []).concat(it.due ? ['!' + it.due] : []);
   return toks.length ? it.text + '. ' + toks.join(' ') : it.text;
+}
+
+// A sub-topic line: text plus @person and #topic tags, no agenda or due date.
+export function parseSub(raw, t = today()) {
+  const p = parseLine(raw, t, SUB_OPTS);
+  return { text: p.text, tags: p.tags };
 }
 
 // Splits text into plain runs and ticket keys like PROJ-123.
