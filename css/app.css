@@ -231,3 +231,6 @@ a.tkey.link:hover { color: var(--accent); text-decoration: underline; }
 .calday { height: 24px; line-height: 24px; border-radius: 5px; }
 .calday.today { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); font-weight: 600; }
 .calday.mark { background: var(--accent); color: #fff; font-weight: 600; }
+.gh.iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #44464d; }
+.gh.iconbtn .icon { stroke-width: 1.6; }
+.gh.iconbtn.on { color: var(--accent-fg); }

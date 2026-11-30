@@ -746,8 +746,11 @@ function App() {
           ${(S.conds.length > 0 || S.fDraft !== '') && html`<button class="x" aria-label="Clear filter" onClick=${() => go([])}>${X()}</button>`}
           <${AcDrop} ac=${fil} />
         </div>
-        <button class=${'gh tall' + (S.allSubs ? ' on' : '')} aria-pressed=${S.allSubs}
-          onClick=${() => set({ allSubs: !S.allSubs, subsOpen: {} })}>Sub-topics</button>
+        <button class=${'gh iconbtn' + (S.allSubs ? ' on' : '')} aria-pressed=${S.allSubs}
+          aria-label=${S.allSubs ? 'Hide sub-topics' : 'Show sub-topics'} title=${S.allSubs ? 'Hide sub-topics' : 'Show sub-topics'}
+          onClick=${() => set({ allSubs: !S.allSubs, subsOpen: {} })}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" class="icon"><path d="M2 3.5h.01M5 3.5h9M5 8h.01M8 8h6M8 12.5h.01M11 12.5h3"></path></svg>
+        </button>
         <select class="sel" aria-label="Group by" value=${S.groupBy} onChange=${(e) => set({ groupBy: e.target.value })}>
           <option value="">No grouping</option>
           ${TAG_TYPES.map((tt) => html`<option value=${tt.sigil}>By ${tt.label}</option>`)}
