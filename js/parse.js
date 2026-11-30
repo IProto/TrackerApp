@@ -1,8 +1,8 @@
-import { SIGILS, TAG_TYPES, typeOf } from './config.js?v=0.3.1';
-import { resolveDate, fmt, today } from './dates.js?v=0.3.1';
+import { SIGILS, TAG_NAME, TAG_TYPES, typeOf } from './config.js?v=0.3.2';
+import { resolveDate, fmt, today } from './dates.js?v=0.3.2';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])([A-Za-z][A-Za-z0-9-]*)(?::(\\S+))?$');
+const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])(' + TAG_NAME + ')(?::(\\S+))?$');
 
 // '>john:2026-12-06' -> { sigil: '>', name: 'john', defer: '2026-12-06' }
 export function parseTag(str) {

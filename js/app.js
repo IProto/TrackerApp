@@ -1,12 +1,12 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.3.1';
-import { CONFIG, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.1';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.1';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.1';
+import { html, render } from '../vendor/preact-htm.js?v=0.3.2';
+import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.3.2';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.3.2';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.3.2';
 import {
   parseCond, filterKey, autoName, agendaOf, freeWords, derive, isDeferredFor,
   countFor, runView, groupBy, orderBetween, tagUse,
-} from './filter.js?v=0.3.1';
-import * as store from './store.js?v=0.3.1';
+} from './filter.js?v=0.3.2';
+import * as store from './store.js?v=0.3.2';
 
 // ---------- state ----------
 
@@ -89,6 +89,10 @@ function focusLater(name) {
 
 // ---------- autocomplete ----------
 
+const NAME_RE = new RegExp('^' + TAG_NAME + '$');
+// The start of a date: '!' or an agenda deferral ('>john:').
+const DATE_RE = new RegExp('^(!|>' + TAG_NAME + ':)(\\S*)$');
+
 function acList(text, mode) {
   const none = { items: [], isDate: false, pre: '' };
   const m = /(?:^|\s)(\S+)$/.exec(text);
@@ -97,14 +101,14 @@ function acList(text, mode) {
   const allowed = mode === 'sub' ? SUB_OPTS.sigils : TAG_TYPES.map((t) => t.sigil).join('');
   const sigils = allowed.split('').map((ch) => '\\' + ch).join('');
   let mm;
-  if ((mm = new RegExp('^([' + sigils + '])([A-Za-z0-9-]*)$').exec(last))) {
+  if ((mm = new RegExp('^([' + sigils + '])((?:' + TAG_NAME + ')?)$').exec(last))) {
     const type = mm[1];
     const q = mm[2].toLowerCase();
     const reg = tagUse(S.data.items)[type];
     const names = Object.keys(reg).filter((n) => n.startsWith(q))
       .sort((a, b) => reg[b] - reg[a] || (a < b ? -1 : 1)).slice(0, 6);
     const items = names.map((n) => ({ label: type + n, hint: '' + reg[n], value: type + n }));
-    if (mode !== 'filter' && q && /^[a-z]/.test(q) && !Object.hasOwn(reg, q)) {
+    if (mode !== 'filter' && q && !Object.hasOwn(reg, q)) {
       items.push({ label: type + q, hint: 'new', value: type + q });
     }
     return { items, isDate: false, pre: '' };
@@ -116,7 +120,7 @@ function acList(text, mode) {
     const keys = KEYWORDS.map((k) => 'is:' + k).filter((k) => k.startsWith(lo));
     return { items: keys.map((k) => ({ label: k, hint: '', value: k })), isDate: false, pre: '' };
   }
-  if ((mm = /^(!|>[A-Za-z][A-Za-z0-9-]*:)(\S*)$/.exec(last))) {
+  if ((mm = DATE_RE.exec(last))) {
     const pre = mm[1].toLowerCase();
     const q = mm[2].toLowerCase();
     let items = DATE_SHORTCUTS.filter((k) => k.startsWith(q)).map((k) => {
@@ -282,7 +286,7 @@ function AgendaPopup({ it, D, hide, left, set1 }) {
         if (e.key !== 'Enter') return;
         e.preventDefault();
         if (names.length) toggle(names[0]);
-        else if (/^[a-z][a-z0-9-]*$/.test(q)) toggle(q);
+        else if (NAME_RE.test(q)) toggle(q);
         else return;
         set({ agQuery: '' });
       }} />
@@ -300,7 +304,7 @@ function AgendaPopup({ it, D, hide, left, set1 }) {
           </button>
         </div>`;
       })}
-      ${!names.length && /^[a-z][a-z0-9-]*$/.test(q) && html`<button class="opt" onClick=${() => { toggle(q); set({ agQuery: '' }); }}>
+      ${!names.length && NAME_RE.test(q) && html`<button class="opt" onClick=${() => { toggle(q); set({ agQuery: '' }); }}>
         <span>${'>' + q}</span><span class="hint">new</span></button>`}
     </div>
   </div>`;

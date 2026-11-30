@@ -1,9 +1,9 @@
-import { CONFIG, KEYWORDS, SIGILS, TAG_TYPES } from './config.js?v=0.3.1';
-import { daysFrom, diff, parseIso } from './dates.js?v=0.3.1';
-import { parseTag } from './parse.js?v=0.3.1';
+import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.3.2';
+import { daysFrom, diff, parseIso } from './dates.js?v=0.3.2';
+import { parseTag } from './parse.js?v=0.3.2';
 
 // A filter is a list of condition strings: '>john', '#platform', 'is:done'.
-const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])([a-z][a-z0-9-]*))$');
+const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])(' + TAG_NAME + '))$');
 
 export function parseCond(str) {
   const m = COND_RE.exec(String(str).toLowerCase());

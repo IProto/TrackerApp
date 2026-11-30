@@ -156,6 +156,18 @@ test('open sub-topic tags make the item match', () => {
   assert.ok(pass(D, [], ['gaps']));
 });
 
+test('tag names may join words with hyphens and underscores', () => {
+  const p = parseLine('Talk to @Mary-Jane about #big_project. ~cross-team >john_smith:+1w, #a_b-c', T);
+  assert.equal(p.text, 'Talk to mary-jane about big_project');
+  assert.deepEqual(p.tags, ['@mary-jane', '#big_project', '~cross-team', '>john_smith:2026-12-07', '#a_b-c']);
+  const again = parseLine(serialize(item(p)), T);
+  assert.deepEqual([again.text, again.tags], [p.text, p.tags]);
+  assert.equal(parseCond('#Big_Project'), '#big_project');
+  assert.ok(pass(derive(item(p), T), ['#big_project', '~cross-team']));
+  assert.deepEqual(parseSub('Ask @mary_jane', T), { text: 'Ask mary_jane', tags: ['@mary_jane'] });
+  assert.equal(parseLine('keep #_x and #9lives', T).text, 'keep #_x and #9lives');
+});
+
 test('area tags parse, filter, group and round-trip', () => {
   const p = parseLine('Fix login timeout. ~Payments #sso @sam', T);
   assert.deepEqual([p.text, p.tags], ['Fix login timeout', ['~payments', '#sso', '@sam']]);

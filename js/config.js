@@ -1,5 +1,5 @@
 // Set by `npm run release`, along with the ?v= on every file reference.
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 
 export const CONFIG = {
   warnDays: 3,
@@ -19,6 +19,8 @@ export const TAG_TYPES = [
 ];
 
 export const SIGILS = TAG_TYPES.map((t) => t.sigil).join('');
+// A tag name starts with a letter; hyphens and underscores join words (big-project, big_project).
+export const TAG_NAME = '[A-Za-z][A-Za-z0-9_-]*';
 export const typeOf = (sigil) => TAG_TYPES.find((t) => t.sigil === sigil);
 
 export const KEYWORDS = ['done', 'overdue', 'stale', 'due'];
