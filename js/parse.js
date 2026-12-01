@@ -1,5 +1,5 @@
-import { SIGILS, TAG_NAME, TAG_TYPES, typeOf } from './config.js?v=0.4.1';
-import { resolveDate, fmt, today } from './dates.js?v=0.4.1';
+import { HIGH, SIGILS, TAG_NAME, TAG_TYPES, typeOf } from './config.js?v=0.5.0';
+import { resolveDate, fmt, today } from './dates.js?v=0.5.0';
 
 const esc = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 const TAG_RE = new RegExp('^([' + esc(SIGILS) + '])(' + TAG_NAME + ')(?::(\\S+))?$');
@@ -41,6 +41,7 @@ function tok(p, t, opts = ITEM_OPTS) {
     }
     return { kind: 'tag', tag: tagStr({ sigil: m[1], name: m[2].toLowerCase(), defer }), name: m[2].toLowerCase() };
   }
+  if (opts.dates && p === HIGH) return { kind: 'high' };
   const d = opts.dates && /^!(\S+)$/.exec(p);
   if (d) {
     const date = resolveDate(d[1], t);
@@ -61,7 +62,7 @@ function tokP(p, t, opts) {
   return k;
 }
 
-// One entry line -> { text, tags, due }.
+// One entry line -> { text, tags, due, high }.
 // Tokens leave their word in the text ("ask @sam" -> "ask sam"), except those after a
 // closing period ("text. @sam #x !fri"), which are labels only. A period with any plain
 // word after it is just punctuation. A line with no plain words has no text.
@@ -84,6 +85,7 @@ export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
   const words = [];
   let tags = [];
   let due = null;
+  let high = false;
   parts.forEach((k, i) => {
     if (k.kind === 'tag') {
       tags = mergeTags(tags, [k.tag]);
@@ -91,17 +93,19 @@ export function parseLine(raw, t = today(), opts = ITEM_OPTS) {
     } else if (k.kind === 'date') {
       due = k.date;
       if (keepWord(i)) words.push(fmt(k.date) + k.suffix);
+    } else if (k.kind === 'high') {
+      high = true;
     } else {
       words.push(k.raw);
     }
   });
   const hasWord = parts.some((k) => k.kind === 'text');
-  return { text: hasWord ? words.join(' ') : '', tags, due };
+  return { text: hasWord ? words.join(' ') : '', tags, due, high };
 }
 
-// The edit line: text, then a period and the tags and due date.
+// The edit line: text, then a period and the tags, due date and priority.
 export function serialize(it) {
-  const toks = (it.tags || []).concat(it.due ? ['!' + it.due] : []);
+  const toks = (it.tags || []).concat(it.due ? ['!' + it.due] : [], it.high ? [HIGH] : []);
   return toks.length ? it.text + '. ' + toks.join(' ') : it.text;
 }
 

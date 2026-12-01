@@ -1,5 +1,5 @@
 // Set by `npm run release`, along with the ?v= on every file reference.
-export const VERSION = '0.4.1';
+export const VERSION = '0.5.0';
 
 export const CONFIG = {
   warnDays: 3,
@@ -24,4 +24,7 @@ export const SIGILS = TAG_TYPES.map((t) => t.sigil).join('');
 export const TAG_NAME = '[A-Za-z][A-Za-z0-9_-]*';
 export const typeOf = (sigil) => TAG_TYPES.find((t) => t.sigil === sigil);
 
-export const KEYWORDS = ['done', 'overdue', 'stale', 'due'];
+export const KEYWORDS = ['high', 'done', 'overdue', 'stale', 'due'];
+
+// On an entry line: marks the item high priority. Never kept in the text.
+export const HIGH = '!!';

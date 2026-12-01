@@ -138,6 +138,15 @@ input, textarea, select { font: inherit; color: inherit; }
 .dots { fill: currentColor; }
 .nogrip { flex: none; width: 16px; }
 .ck { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.flag {
+  flex: none; width: 18px; height: 26px; margin: 0 -5px 0 -4px; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  color: #8a8c93; opacity: 0; display: inline-flex; align-items: center; justify-content: center;
+}
+.row:hover .flag, .flag:focus-visible, .flag.on { opacity: 1; }
+.flag:hover { color: var(--late); }
+.flag.on { color: var(--late); }
+.flag.on .cloth { fill: currentColor; }
+@media (hover: none) { .flag { opacity: .4; } }
 .ttl {
   flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 38px;

@@ -137,6 +137,29 @@ test('a person tag can be done for now, in that person\'s filter only', () => {
   assert.deepEqual(parseSub('Ask >john:+1d !fri', T), { text: 'Ask >john:+1d !fri', tags: [] });
 });
 
+test('high priority marks, filters and orders', () => {
+  let p = parseLine('Fix login. @sam !! !fri', T);
+  assert.deepEqual([p.text, p.tags, p.due, p.high], ['Fix login', ['@sam'], '2026-12-04', true]);
+  assert.equal(serialize(item(p)), 'Fix login. @sam !2026-12-04 !!');
+  assert.deepEqual(parseLine(serialize(item(p)), T), p);
+  assert.equal(parseLine('Fix login. @sam', T).high, false);
+  // never kept in the text, with or without a period
+  for (const l of ['!! Fix login', 'Fix login !!', 'Fix !! login', 'Fix login !!.']) {
+    p = parseLine(l, T);
+    assert.deepEqual([p.text, p.high], ['Fix login', true]);
+  }
+  assert.deepEqual([parseLine('Fix it!! now', T).text, parseLine('Fix it!! now', T).high], ['Fix it!! now', false]);
+  assert.equal(parseLine('!!', T).text, '');
+  assert.deepEqual(parseSub('Fix !!', T), { text: 'Fix !!', tags: [] });
+  const a = derive(item({ id: 'a', order: 0 }), T);
+  const b = derive(item({ id: 'b', order: 1, high: true }), T);
+  const c = derive(item({ id: 'c', order: 2, high: true }), T);
+  assert.equal(parseCond('is:high'), 'is:high');
+  assert.equal(countFor([a, b, c], ['is:high']), 2);
+  assert.deepEqual(runView([a, c, b], [], [], 'priority').main.map((D) => D.item.id), ['b', 'c', 'a']);
+  assert.deepEqual(runView([a, c, b], [], [], 'manual').main.map((D) => D.item.id), ['a', 'b', 'c']);
+});
+
 test('overdue, stale, done', () => {
   const over = derive(item({ due: d(-2) }), T);
   assert.ok(pass(over, ['is:overdue']));
@@ -213,6 +236,6 @@ test('area tags parse, filter, group and round-trip', () => {
   assert.ok(!pass(b, ['~payments']));
   assert.deepEqual(groupBy([a, b], '~').map((g) => g.title), ['~payments', 'No area']);
   assert.equal(tagUse([a.item])['~'].payments, 1);
-  assert.deepEqual(parseLine('Takes ~5 days', T), { text: 'Takes ~5 days', tags: [], due: null });
+  assert.deepEqual(parseLine('Takes ~5 days', T), { text: 'Takes ~5 days', tags: [], due: null, high: false });
   assert.deepEqual(parseSub('Check ~payments', T), { text: 'Check ~payments', tags: [] });
 });

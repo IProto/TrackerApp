@@ -1,6 +1,6 @@
-import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.4.1';
-import { daysFrom, diff, parseIso } from './dates.js?v=0.4.1';
-import { parseTag } from './parse.js?v=0.4.1';
+import { CONFIG, KEYWORDS, SIGILS, TAG_NAME, TAG_TYPES } from './config.js?v=0.5.0';
+import { daysFrom, diff, parseIso } from './dates.js?v=0.5.0';
+import { parseTag } from './parse.js?v=0.5.0';
 
 // A filter is a list of condition strings: '>john', '#platform', 'is:done'.
 const COND_RE = new RegExp('^(?:is:(' + KEYWORDS.join('|') + ')|([' + SIGILS.replace(/[\]\\^-]/g, '\\$&') + '])(' + TAG_NAME + '))$');
@@ -13,7 +13,7 @@ export function parseCond(str) {
 
 export const filterKey = (conds) => conds.slice().sort().join(' ');
 
-const KEYWORD_NAMES = { done: 'Done', overdue: 'Overdue', stale: 'Stale', due: 'Due' };
+const KEYWORD_NAMES = { high: 'High priority', done: 'Done', overdue: 'Overdue', stale: 'Stale', due: 'Due' };
 export const autoName = (conds) => conds.map((c) => (c.startsWith('is:') ? KEYWORD_NAMES[c.slice(3)] : c)).join(' ');
 
 // The tag a view sets items aside for: its only agenda, or else its only person.
@@ -59,6 +59,8 @@ export function pass(D, conds, words = []) {
   for (const c of conds) {
     if (c === 'is:done') {
       if (D.open) return false;
+    } else if (c === 'is:high') {
+      if (!D.item.high) return false;
     } else if (c === 'is:overdue') {
       if (!(D.open && D.item.due && D.dueDiff < 0)) return false;
     } else if (c === 'is:stale') {
@@ -92,6 +94,7 @@ function byDue(a, b) {
   if (y) return 1;
   return byOrder(a, b);
 }
+const byPriority = (a, b) => !!b.item.high - !!a.item.high || byOrder(a, b);
 function byClosed(a, b) {
   const x = a.item.closed || '';
   const y = b.item.closed || '';
@@ -106,6 +109,7 @@ export function runView(all, conds, words, sort) {
   const deferred = matched.filter((D) => isDeferredFor(D, deferTag));
   if (conds.includes('is:done')) main.sort(byClosed);
   else if (sort === 'due') main.sort(byDue);
+  else if (sort === 'priority') main.sort(byPriority);
   else main.sort(byOrder);
   deferred.sort(byOrder);
   return { main, deferred, deferTag };

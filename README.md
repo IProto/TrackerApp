@@ -6,7 +6,7 @@ Live: https://iproto.github.io/TrackerApp/
 
 ## Entry line
 
-`#foobar do the thing for @person. ~payments >john !fri` saves "foobar do the thing for person". Tags before the closing period keep their word in the text; tags and dates after it are labels only. Without a period, everything stays in the text. Tag names join words with hyphens or underscores: `#big-project`, `@mary_jane`.
+`#foobar do the thing for @person. ~payments >john !fri` saves "foobar do the thing for person". Tags before the closing period keep their word in the text; tags and dates after it are labels only. Without a period, everything stays in the text. Tag names join words with hyphens or underscores: `#big-project`, `@mary_jane`. `!!` anywhere marks the item high priority.
 
 ## Done for now
 

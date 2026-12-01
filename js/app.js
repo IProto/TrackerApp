@@ -1,18 +1,18 @@
-import { html, render } from '../vendor/preact-htm.js?v=0.4.1';
-import { CONFIG, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.4.1';
-import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.4.1';
-import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.4.1';
+import { html, render } from '../vendor/preact-htm.js?v=0.5.0';
+import { CONFIG, HIGH, TAG_NAME, TAG_TYPES, KEYWORDS, VERSION } from './config.js?v=0.5.0';
+import { iso, today, plus, fmt, fmtLong, resolveDate, DATE_SHORTCUTS } from './dates.js?v=0.5.0';
+import { parseLine, parseSub, serialize, mergeTags, parseTag, tagBase, tagStr, textSegments, SUB_OPTS } from './parse.js?v=0.5.0';
 import {
   parseCond, filterKey, autoName, freeWords, derive,
   countFor, runView, groupBy, orderBetween, tagUse, tagInfo, usesOf,
-} from './filter.js?v=0.4.1';
-import * as store from './store.js?v=0.4.1';
+} from './filter.js?v=0.5.0';
+import * as store from './store.js?v=0.5.0';
 
 // ---------- state ----------
 
 const cleanView = (v) => ({
   groupBy: TAG_TYPES.some((t) => t.sigil === v.groupBy) ? v.groupBy : '',
-  sort: v.sort === 'due' ? 'due' : 'manual',
+  sort: ['due', 'priority'].includes(v.sort) ? v.sort : 'manual',
 });
 const savedView = store.loadView();
 const lastView = savedView.last || {};
@@ -132,7 +132,8 @@ function acList(text, mode) {
       const d = resolveDate(q, T());
       if (d) items = [{ label: pre + q, hint: fmtLong(d), value: pre + d }];
     }
-    return { items, isDate: true, pre };
+    const high = HIGH.startsWith(last) ? [{ label: HIGH, hint: 'High priority', value: HIGH }] : [];
+    return { items: items.concat(high), isDate: last !== HIGH, pre };
   }
   return none;
 }
@@ -195,7 +196,7 @@ function addItem() {
   const min = S.data.items.reduce((acc, x) => Math.min(acc, x.order), Infinity);
   const d = tIso();
   const item = {
-    id: newId(), text: p.text, tags, due: p.due, state: 'open', subs: [], note: '',
+    id: newId(), text: p.text, tags, due: p.due, high: p.high || S.conds.includes('is:high'), state: 'open', subs: [], note: '',
     order: (isFinite(min) ? min : 0) - 1, created: d, touched: d, closed: null,
   };
   commit({ items: [item].concat(S.data.items) }, { draft: '', acIndex: 0, acOff: false, acKey: null });
@@ -453,7 +454,7 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
   const saveEdit = () => {
     const p = parseLine(editText, T());
     if (!p.text) return;
-    set1({ text: p.text, tags: p.tags, due: p.due }, { acKey: null });
+    set1({ text: p.text, tags: p.tags, due: p.due, high: p.high }, { acKey: null });
   };
   const editApply = (value) => {
     const cur = S.editBase === base ? S.editText : base;
@@ -504,6 +505,10 @@ function Row({ D, i, list, c, gkey, deferredRow }) {
       onChange=${() => (isDone
         ? set1({ state: 'open', closed: null })
         : set1({ state: 'done', closed: tIso() }, { deferId: null }))} />
+    <button class=${'flag' + (it.high ? ' on' : '')} aria-pressed=${!!it.high} aria-label=${'High priority: ' + it.text}
+      title=${it.high ? 'Remove high priority' : 'High priority'} onClick=${() => set1({ high: !it.high })}>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" class="icon"><path d="M3.5 12.5V2"></path><path class="cloth" d="M3.5 2.2h7.5l-2 2.6 2 2.6H3.5"></path></svg>
+    </button>
     ${leadingTags(D, deferredRow).map((k) => html`<button class="area" title=${k.base} aria-label=${'Filter by ' + k.base} onClick=${() => go([k.base])}>${k.base}</button>`)}
     <div class=${'ttl' + (isDone ? ' done' : '') + (expanded ? ' expanded' : '')} role="button" tabindex="0" aria-expanded=${expanded}
       onClick=${toggleOpen} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } }}>
@@ -905,6 +910,7 @@ function App() {
         <select class="sel" aria-label="Order" value=${S.sort} onChange=${(e) => setView({ sort: e.target.value })}>
           <option value="manual">Manual</option>
           <option value="due">Due date</option>
+          <option value="priority">Priority</option>
         </select>
       </header>
 
